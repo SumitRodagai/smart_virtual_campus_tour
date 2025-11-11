@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="hero">
+    <div class="hero-content">
+        <h1>Welcome to Campus 360° Navigator</h1>
+        <p>Experience your campus like never before with immersive 360° virtual tours and seamless navigation.</p>
+        <div class="hero-buttons">
+            <a href="{{ url_for('login') }}" class="btn btn-primary">Login</a>
+            <a href="{{ url_for('register') }}" class="btn btn-secondary">Register</a>
+        </div>
+    </div>
+</div>
+
+<div class="features">
+    <div class="feature-card">
+        <h3>🎯 Virtual Tours</h3>
+        <p>Explore campus locations with immersive 360° panoramic views</p>
+    </div>
+    <div class="feature-card">
+        <h3>🧭 Smart Navigation</h3>
+        <p>Step-by-step guidance between campus locations</p>
+    </div>
+    <div class="feature-card">
+        <h3>🔍 Explore Mode</h3>
+        <p>Discover multiple views of each location</p>
+    </div>
+</div>
+{% endblock %}

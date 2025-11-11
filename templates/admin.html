@@ -1,0 +1,292 @@
+{% extends "base.html" %}
+
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="admin-dashboard">
+    <div class="admin-header">
+        <h1>Admin Dashboard</h1>
+        <p>Manage campus navigation system</p>
+    </div>
+
+    <div class="stats-grid">
+        <div class="stat-card">
+            <h3>👥 Total Users</h3>
+            <p class="stat-number">{{ users_count }}</p>
+        </div>
+        <div class="stat-card">
+            <h3>📍 Locations</h3>
+            <p class="stat-number">{{ locations_count }}</p>
+        </div>
+        <div class="stat-card">
+            <h3>⭐ Feedback</h3>
+            <p class="stat-number">{{ feedback_count }}</p>
+        </div>
+    </div>
+
+    <div class="admin-tabs">
+        <button class="tab-btn active" onclick="openTab('users')">Users</button>
+        <button class="tab-btn" onclick="openTab('locations')">Locations</button>
+        <button class="tab-btn" onclick="openTab('steps')">Steps</button>
+        <button class="tab-btn" onclick="openTab('explore')">Explore Images</button>
+        <button class="tab-btn" onclick="openTab('connections')">Connections</button>
+        <button class="tab-btn" onclick="openTab('feedback')">Feedback</button>
+    </div>
+
+    <div id="users" class="tab-content active">
+        <h3>User Management</h3>
+        <div class="table-container">
+            <table id="usersTable">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Username</th>
+                        <th>Email</th>
+                        <th>Joined</th>
+                    </tr>
+                </thead>
+                <tbody id="usersTableBody">
+                    <!-- Users will be loaded via JavaScript -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="locations" class="tab-content">
+        <h3>Location Management</h3>
+        <button class="btn btn-primary" onclick="showAddLocationForm()">Add New Location</button>
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Name</th>
+                        <th>Description</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="locationsTableBody">
+                    <!-- Locations will be loaded via JavaScript -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="steps" class="tab-content">
+        <h3>Step Management</h3>
+        <button class="btn btn-primary" onclick="showAddStepForm()">Add New Step</button>
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>From</th>
+                        <th>To</th>
+                        <th>Image</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="stepsTableBody">
+                    <!-- Steps will be loaded via JavaScript -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="explore" class="tab-content">
+        <h3>Explore Images Management</h3>
+        <button class="btn btn-primary" onclick="showAddExploreForm()">Add Explore Image</button>
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Location</th>
+                        <th>Image Name</th>
+                        <th>Description</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="exploreTableBody">
+                    <!-- Explore images will be loaded via JavaScript -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="connections" class="tab-content">
+        <h3>Connections Management</h3>
+        <button class="btn btn-primary" onclick="showAddConnectionForm()">Add New Connection</button>
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>From</th>
+                        <th>To</th>
+                        <th>Distance</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="connectionsTableBody">
+                    <!-- Connections will be loaded via JavaScript -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="feedback" class="tab-content">
+        <h3>User Feedback</h3>
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>User</th>
+                        <th>Rating</th>
+                        <th>Comments</th>
+                        <th>Date</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for fb in recent_feedback %}
+                    <tr>
+                        <td>{{ fb.id }}</td>
+                        <td>{{ fb.username }}</td>
+                        <td>
+                            <div class="star-rating">
+                                {% for i in range(1, 6) %}
+                                    <span class="star {% if i <= fb.tour_rating %}active{% endif %}">★</span>
+                                {% endfor %}
+                            </div>
+                        </td>
+                        <td>{{ fb.comments or 'No comments' }}</td>
+                        <td>{{ fb.created_at.strftime('%Y-%m-%d') }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Add Location Modal -->
+<div id="addLocationModal" class="modal">
+    <div class="modal-content">
+        <span class="close">&times;</span>
+        <h3>Add New Location</h3>
+        <form id="addLocationForm">
+            <div class="form-group">
+                <label for="locationName">Location Name:</label>
+                <input type="text" id="locationName" name="name" required>
+            </div>
+            <div class="form-group">
+                <label for="locationDesc">Description:</label>
+                <textarea id="locationDesc" name="description" rows="3"></textarea>
+            </div>
+            <div class="form-group">
+                <label for="locationImage">Image Path:</label>
+                <input type="text" id="locationImage" name="image_path" placeholder="e.g., /static/images/locations/college_gate.jpg">
+            </div>
+            <button type="submit" class="btn btn-primary">Add Location</button>
+        </form>
+    </div>
+</div>
+
+<!-- Add Step Modal -->
+<div id="addStepModal" class="modal">
+    <div class="modal-content">
+        <span class="close">&times;</span>
+        <h3>Add New Step</h3>
+        <form id="addStepForm" enctype="multipart/form-data">
+            <div class="form-group">
+                <label for="stepFrom">From Location:</label>
+                <select id="stepFrom" name="from_location_id" required>
+                    <option value="">Select From Location</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="stepTo">To Location:</label>
+                <select id="stepTo" name="to_location_id" required>
+                    <option value="">Select To Location</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="stepImage">Step Image:</label>
+                <input type="file" id="stepImage" name="image" accept="image/*" required>
+            </div>
+            <div class="form-group">
+                <label for="stepDesc">Description:</label>
+                <textarea id="stepDesc" name="description" rows="3"></textarea>
+            </div>
+            <div class="form-group">
+                <label for="stepOrder">Step Order:</label>
+                <input type="number" id="stepOrder" name="step_order" value="0">
+            </div>
+            <button type="submit" class="btn btn-primary">Add Step</button>
+        </form>
+    </div>
+</div>
+
+<!-- Add Explore Image Modal -->
+<div id="addExploreModal" class="modal">
+    <div class="modal-content">
+        <span class="close">&times;</span>
+        <h3>Add Explore Image</h3>
+        <form id="addExploreForm" enctype="multipart/form-data">
+            <div class="form-group">
+                <label for="exploreLocation">Location:</label>
+                <select id="exploreLocation" name="location_id" required>
+                    <option value="">Select Location</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="exploreName">Image Name:</label>
+                <input type="text" id="exploreName" name="name" required placeholder="e.g., Main Entrance View">
+            </div>
+            <div class="form-group">
+                <label for="exploreImage">Image File:</label>
+                <input type="file" id="exploreImage" name="image" accept="image/*" required>
+            </div>
+            <div class="form-group">
+                <label for="exploreDesc">Description:</label>
+                <textarea id="exploreDesc" name="description" rows="3"></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary">Add Explore Image</button>
+        </form>
+    </div>
+</div>
+
+<!-- Add Connection Modal -->
+<div id="addConnectionModal" class="modal">
+    <div class="modal-content">
+        <span class="close">&times;</span>
+        <h3>Add New Connection</h3>
+        <form id="addConnectionForm">
+            <div class="form-group">
+                <label for="connFrom">From Location:</label>
+                <select id="connFrom" name="from_location_id" required>
+                    <option value="">Select From Location</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="connTo">To Location:</label>
+                <select id="connTo" name="to_location_id" required>
+                    <option value="">Select To Location</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="connDistance">Distance:</label>
+                <input type="number" id="connDistance" name="distance" value="1" min="1">
+            </div>
+            <button type="submit" class="btn btn-primary">Add Connection</button>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/admin.js') }}"></script>
+{% endblock %}

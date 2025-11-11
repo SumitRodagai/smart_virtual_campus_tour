@@ -1,0 +1,1566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Campus 360° Navigator - Virtual Tour</title>
+    <link rel="stylesheet" href="https://cdn.pannellum.org/2.5/pannellum.css"/>
+    <script type="text/javascript" src="https://cdn.pannellum.org/2.5/pannellum.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 25px 30px;
+            text-align: center;
+        }
+        
+        .header h1 {
+            font-size: 2rem;
+            margin-bottom: 10px;
+        }
+        
+        .header p {
+            opacity: 0.9;
+            font-size: 1rem;
+        }
+        
+        .main-content {
+            display: grid;
+            grid-template-columns: 380px 1fr;
+            gap: 0;
+            min-height: 600px;
+        }
+        
+        .sidebar {
+            background: #f8f9fa;
+            padding: 25px;
+            border-right: 1px solid #e0e0e0;
+            overflow-y: auto;
+            max-height: calc(100vh - 200px);
+        }
+        
+        .control-section {
+            margin-bottom: 25px;
+        }
+        
+        .control-section h3 {
+            color: #667eea;
+            margin-bottom: 15px;
+            font-size: 1.1rem;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .control-section label {
+            display: block;
+            margin-bottom: 8px;
+            color: #555;
+            font-weight: 500;
+            font-size: 0.9rem;
+        }
+        
+        select, button {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 1rem;
+            transition: all 0.3s ease;
+        }
+        
+        select {
+            background: white;
+            cursor: pointer;
+        }
+        
+        select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        
+        button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-weight: 600;
+            margin-top: 10px;
+        }
+        
+        button:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+        
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+            opacity: 0.6;
+        }
+
+        .btn-explore {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        }
+
+        .btn-explore:hover:not(:disabled) {
+            box-shadow: 0 5px 15px rgba(245, 87, 108, 0.4);
+        }
+
+        .btn-explore.unlocked {
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% {
+                box-shadow: 0 0 0 0 rgba(245, 87, 108, 0.7);
+            }
+            50% {
+                box-shadow: 0 0 20px 10px rgba(245, 87, 108, 0);
+            }
+        }
+        
+        .viewer-container {
+            position: relative;
+            background: #000;
+        }
+        
+        #panorama {
+            width: 100%;
+            height: calc(100vh - 200px);
+        }
+        
+        .navigation-overlay {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.9);
+            padding: 20px 30px;
+            border-radius: 15px;
+            color: white;
+            max-width: 90%;
+            backdrop-filter: blur(10px);
+            z-index: 100;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        .destination-reached {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            padding: 40px 50px;
+            border-radius: 20px;
+            color: white;
+            text-align: center;
+            z-index: 200;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+            animation: fadeInScale 0.5s ease-out;
+        }
+
+        @keyframes fadeInScale {
+            from {
+                opacity: 0;
+                transform: translate(-50%, -50%) scale(0.8);
+            }
+            to {
+                opacity: 1;
+                transform: translate(-50%, -50%) scale(1);
+            }
+        }
+
+        .destination-reached h2 {
+            font-size: 2.5rem;
+            margin-bottom: 15px;
+        }
+
+        .destination-reached p {
+            font-size: 1.2rem;
+            margin-bottom: 25px;
+            opacity: 0.95;
+        }
+
+        .destination-reached button {
+            width: auto;
+            padding: 15px 40px;
+            margin: 10px;
+            font-size: 1.1rem;
+        }
+
+        .explore-overlay {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.85);
+            padding: 15px 20px;
+            border-radius: 10px;
+            color: white;
+            z-index: 100;
+            backdrop-filter: blur(10px);
+        }
+
+        .explore-overlay h4 {
+            margin-bottom: 10px;
+            color: #ffd700;
+        }
+
+        .explore-thumbnails {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .explore-thumb {
+            width: 60px;
+            height: 60px;
+            border-radius: 5px;
+            cursor: pointer;
+            border: 2px solid transparent;
+            transition: all 0.3s ease;
+            object-fit: cover;
+        }
+
+        .explore-thumb:hover {
+            border-color: #667eea;
+            transform: scale(1.1);
+        }
+
+        .explore-thumb.active {
+            border-color: #ffd700;
+            box-shadow: 0 0 10px rgba(255, 215, 0, 0.5);
+        }
+        
+        .current-location {
+            font-size: 1.3rem;
+            font-weight: bold;
+            color: #ffd700;
+            margin-bottom: 8px;
+        }
+
+        .location-badge {
+            display: inline-block;
+            background: linear-gradient(135deg, #ffd700 0%, #ffed4e 100%);
+            color: #333;
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-weight: bold;
+            margin-bottom: 10px;
+            font-size: 0.9rem;
+        }
+        
+        .direction-text {
+            font-size: 1rem;
+            margin-bottom: 15px;
+            line-height: 1.6;
+            color: #fff;
+        }
+        
+        .step-details {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 12px;
+            border-radius: 8px;
+            margin: 12px 0;
+            border-left: 4px solid #667eea;
+        }
+        
+        .step-details strong {
+            color: #ffd700;
+        }
+        
+        .progress-bar {
+            background: rgba(255, 255, 255, 0.2);
+            height: 8px;
+            border-radius: 4px;
+            margin: 15px 0 10px;
+            overflow: hidden;
+        }
+        
+        .progress-fill {
+            background: linear-gradient(90deg, #667eea 0%, #ffd700 100%);
+            height: 100%;
+            border-radius: 4px;
+            transition: width 0.3s ease;
+        }
+        
+        .nav-buttons {
+            display: flex;
+            gap: 15px;
+            margin-top: 15px;
+        }
+        
+        .nav-buttons button {
+            flex: 1;
+            padding: 12px 20px;
+            margin: 0;
+        }
+        
+        .route-info {
+            background: white;
+            padding: 18px;
+            border-radius: 8px;
+            margin-top: 15px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        
+        .route-info h4 {
+            color: #667eea;
+            margin-bottom: 12px;
+            font-size: 1.1rem;
+        }
+        
+        .route-summary {
+            background: #f8f9fa;
+            padding: 12px;
+            border-radius: 6px;
+            margin-bottom: 15px;
+        }
+        
+        .route-summary p {
+            margin: 5px 0;
+            color: #555;
+            font-size: 0.95rem;
+        }
+        
+        .route-summary strong {
+            color: #333;
+        }
+        
+        .route-path {
+            list-style: none;
+            position: relative;
+            padding-left: 25px;
+        }
+        
+        .route-path li {
+            padding: 10px 12px;
+            margin-bottom: 8px;
+            border-radius: 6px;
+            background: #f8f9fa;
+            color: #555;
+            position: relative;
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+        
+        .route-path li::before {
+            content: '📍';
+            position: absolute;
+            left: -20px;
+            font-size: 14px;
+        }
+
+        .route-path li:hover {
+            background: #e9ecef;
+            transform: translateX(3px);
+        }
+        
+        .route-path li.completed {
+            background: #d4edda;
+            color: #155724;
+            border-left: 3px solid #28a745;
+        }
+        
+        .route-path li.completed::before {
+            content: '✅';
+        }
+        
+        .route-path li.active {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            font-weight: 600;
+            border-left: 3px solid #ffd700;
+            transform: scale(1.02);
+        }
+        
+        .route-path li.active::before {
+            content: '🎯';
+        }
+
+        .route-path li.destination {
+            border: 2px solid #f5576c;
+            background: #fff5f8;
+        }
+
+        .route-path li.destination::before {
+            content: '🏁';
+        }
+        
+        .route-path li.upcoming {
+            background: #fff;
+            border: 1px dashed #ddd;
+        }
+        
+        .location-card {
+            background: white;
+            padding: 18px;
+            border-radius: 8px;
+            margin-top: 15px;
+            border: 1px solid #e0e0e0;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        
+        .location-card h4 {
+            color: #667eea;
+            margin-bottom: 10px;
+            font-size: 1.1rem;
+        }
+        
+        .features-list {
+            list-style: none;
+            display: grid;
+            gap: 8px;
+            margin-top: 10px;
+        }
+        
+        .features-list li {
+            padding: 8px 12px;
+            background: #f8f9fa;
+            border-radius: 5px;
+            font-size: 0.85rem;
+            color: #555;
+            border-left: 3px solid #667eea;
+        }
+        
+        .step-counter {
+            background: rgba(255, 215, 0, 0.2);
+            padding: 8px 12px;
+            border-radius: 6px;
+            margin-top: 10px;
+            text-align: center;
+            font-size: 0.9rem;
+        }
+
+        .mode-indicator {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(102, 126, 234, 0.9);
+            padding: 10px 15px;
+            border-radius: 8px;
+            color: white;
+            font-weight: 600;
+            z-index: 100;
+            backdrop-filter: blur(10px);
+        }
+
+        .mode-indicator.explore-mode {
+            background: rgba(245, 87, 108, 0.9);
+        }
+
+        .mode-indicator.location-node {
+            background: rgba(255, 215, 0, 0.9);
+            color: #333;
+        }
+
+        .feedback-section {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            margin-top: 20px;
+            border: 1px solid #e0e0e0;
+        }
+
+        .feedback-section h4 {
+            color: #667eea;
+            margin-bottom: 15px;
+        }
+
+        .rating-stars {
+            display: flex;
+            gap: 5px;
+            margin-bottom: 15px;
+        }
+
+        .rating-stars .star {
+            font-size: 24px;
+            color: #ddd;
+            cursor: pointer;
+            transition: color 0.2s;
+        }
+
+        .rating-stars .star:hover,
+        .rating-stars .star.active {
+            color: #ffd700;
+        }
+        
+        @media (max-width: 968px) {
+            .main-content {
+                grid-template-columns: 1fr;
+            }
+            
+            .sidebar {
+                max-height: none;
+            }
+            
+            .navigation-overlay {
+                max-width: 95%;
+                padding: 15px 20px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🎓 Campus 360° Navigator - Virtual Tour</h1>
+            <p>Experience complete navigation: Location → Steps → Next Location</p>
+        </div>
+        
+        <div class="main-content">
+            <div class="sidebar">
+                <div class="control-section">
+                    <h3>📍 Navigation Setup</h3>
+                    <label for="source">Starting Point:</label>
+                    <select id="source">
+                        <option value="">-- Select Source --</option>
+                    </select>
+                    
+                    <label for="destination" style="margin-top: 15px;">Destination:</label>
+                    <select id="destination">
+                        <option value="">-- Select Destination --</option>
+                    </select>
+                    
+                    <button id="startNavBtn">🚀 Start Navigation</button>
+                    <button id="exploreBtn" class="btn-explore" disabled>🔒 Explore Mode (Reach Destination)</button>
+                </div>
+                
+                <div class="route-info" id="routeInfo" style="display: none;">
+                    <h4>📋 Route Overview</h4>
+                    <div class="route-summary">
+                        <p><strong>Total Locations:</strong> <span id="totalLocations">0</span></p>
+                        <p><strong>Total Images:</strong> <span id="totalSteps">0</span> (locations + steps)</p>
+                        <p><strong>Total Distance:</strong> <span id="totalDistance">0</span> units</p>
+                    </div>
+                    <h5 style="margin-bottom: 10px; color: #555;">Path:</h5>
+                    <ul class="route-path" id="routePath"></ul>
+                </div>
+                
+                <div class="location-card" id="locationCard" style="display: none;">
+                    <h4 id="locationTitle">Current Location</h4>
+                    <p id="locationDesc" style="color: #666; margin-bottom: 10px; font-size: 0.9rem;"></p>
+                    <h5 style="margin-top: 15px; color: #555; font-size: 0.95rem;">Features:</h5>
+                    <ul class="features-list" id="featuresList"></ul>
+                </div>
+
+                <div class="feedback-section">
+                    <h4>⭐ Tour Feedback</h4>
+                    <p style="color: #666; margin-bottom: 15px; font-size: 0.9rem;">
+                        Share your experience with this virtual tour
+                    </p>
+                    <div class="rating-stars">
+                        <span class="star" data-rating="1">★</span>
+                        <span class="star" data-rating="2">★</span>
+                        <span class="star" data-rating="3">★</span>
+                        <span class="star" data-rating="4">★</span>
+                        <span class="star" data-rating="5">★</span>
+                    </div>
+                    <textarea id="feedbackComments" rows="3" placeholder="Your comments..." style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 5px; margin-bottom: 10px;"></textarea>
+                    <button id="submitFeedback" class="btn btn-primary">Submit Feedback</button>
+                </div>
+            </div>
+            
+            <div class="viewer-container">
+                <div id="panorama"></div>
+
+                <div class="destination-reached" id="destinationReached" style="display: none;">
+                    <h2>🎉 Destination Reached!</h2>
+                    <p id="destinationName">You have arrived at ISE Block</p>
+                    <button id="exploreDestinationBtn" class="btn-explore">🔍 Explore This Location (3 Views)</button>
+                    <button id="continueBtn" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">Continue Viewing</button>
+                </div>
+
+                <div class="mode-indicator" id="modeIndicator" style="display: none;">
+                    🧭 Navigation Mode
+                </div>
+
+                <div class="explore-overlay" id="exploreOverlay" style="display: none;">
+                    <h4>🔍 Explore Views</h4>
+                    <p id="exploreLocation" style="margin-bottom: 5px; font-size: 0.9rem;">Select a view:</p>
+                    <div class="explore-thumbnails" id="exploreThumbnails"></div>
+                </div>
+                
+                <div class="navigation-overlay" id="navOverlay" style="display: none;">
+                    <div id="locationBadgeContainer"></div>
+                    <div class="current-location" id="currentLocationName">College Gate</div>
+                    <div class="direction-text" id="directionText">Select source and destination to start</div>
+                    <div class="step-details">
+                        <div id="stepDetails">
+                            <strong>Current:</strong> <span id="currentStep">Step 0 of 0</span><br>
+                            <strong>Type:</strong> <span id="imageType">-</span>
+                        </div>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+                    </div>
+                    <div class="step-counter" id="stepCounter">
+                        <strong>Overall Progress:</strong> <span id="overallProgress">0 / 0</span>
+                    </div>
+                    <div class="nav-buttons">
+                        <button id="prevBtn" disabled>⬅ Previous</button>
+                        <button id="nextBtn" disabled>Next ➡</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Campus location data - Updated with correct order
+        const campusLocations = [
+            { id: 1, name: 'College Gate' },
+            { id: 2, name: 'Admin Block' },
+            { id: 3, name: 'EC Block' },
+            { id: 4, name: 'Girls Hostel' },
+            { id: 5, name: 'ISE Block' },
+            { id: 6, name: 'AIML Block' },  // Fixed: 6th is AIML
+            { id: 7, name: 'Architecture Block' },  // Fixed: 7th is Architecture
+            { id: 8, name: 'Library' },
+            { id: 9, name: 'Food Court' },
+            { id: 10, name: 'Auditorium' },
+            { id: 11, name: 'Temple' },
+            { id: 12, name: 'Placement Cell' },
+            { id: 13, name: 'Mech Block' },
+            { id: 14, name: 'Basket Ball Court' }
+        ];
+
+        // Location node images - USING YOUR LOCAL IMAGES
+        const locationImages = {
+            1: "/static/images/locations/college_gate.jpg",
+            2: "/static/images/locations/admin_block.jpg",
+            3: "/static/images/locations/ec_block.jpg",
+            4: "/static/images/locations/girls_hostel.jpg",
+            5: "/static/images/locations/ise_block.jpg",
+            6: "/static/images/locations/aiml_block.jpg",
+            7: "/static/images/locations/architecture_block.jpg",
+            8: "/static/images/locations/library.jpg",
+            9: "/static/images/locations/food_court.jpg",
+            10: "/static/images/locations/auditorium.jpg",
+            11: "/static/images/locations/temple.jpg",
+            12: "/static/images/locations/placement_cell.jpg",
+            13: "/static/images/locations/mech_block.jpg",
+            14: "/static/images/locations/basketball_court.jpg"
+        };
+
+        // Explore mode images (3 views per location) - USING YOUR LOCAL IMAGES
+        const exploreImages = {
+            1: [
+                "/static/images/explore/college_gate/clg_gate1.jpg",
+                "/static/images/explore/college_gate/clg_gate2.jpg",
+                "/static/images/explore/college_gate/clg_gate3.jpg"
+            ],
+            2: [
+                "/static/images/explore/admin_block/admin1.jpg",
+                "/static/images/explore/admin_block/admin2.jpg",
+                "/static/images/explore/admin_block/admin3.jpg"
+            ],
+            3: [
+                "/static/images/explore/ec_block/ec1.jpg",
+                "/static/images/explore/ec_block/ec2.jpg",
+                "/static/images/explore/ec_block/ec3.jpg"
+            ],
+            4: [
+                "/static/images/explore/girls_hostel/hostel1.jpg",
+                "/static/images/explore/girls_hostel/hostel2.jpg",
+                "/static/images/explore/girls_hostel/hostel3.jpg"
+            ],
+            5: [
+                "/static/images/explore/ise_block/ise1.jpg",
+                "/static/images/explore/ise_block/ise2.jpg",
+                "/static/images/explore/ise_block/ise3.jpg"
+            ],
+            6: [
+                "/static/images/explore/aiml_block/aiml1.jpg",
+                "/static/images/explore/aiml_block/aiml2.jpg",
+                "/static/images/explore/aiml_block/aiml3.jpg"
+            ],
+            7: [
+                "/static/images/explore/architecture_block/arch1.jpg",
+                "/static/images/explore/architecture_block/arch2.jpg",
+                "/static/images/explore/architecture_block/arch3.jpg"
+            ],
+            8: [
+                "/static/images/explore/library/lib1.jpg",
+                "/static/images/explore/library/lib2.jpg",
+                "/static/images/explore/library/lib3.jpg"
+            ],
+            9: [
+                "/static/images/explore/food_court/food1.jpg",
+                "/static/images/explore/food_court/food2.jpg",
+                "/static/images/explore/food_court/food3.jpg"
+            ],
+            10: [
+                "/static/images/explore/auditorium/audi1.jpg",
+                "/static/images/explore/auditorium/audi2.jpg",
+                "/static/images/explore/auditorium/audi3.jpg"
+            ],
+            11: [
+                "/static/images/explore/temple/temple1.jpg",
+                "/static/images/explore/temple/temple2.jpg",
+                "/static/images/explore/temple/temple3.jpg"
+            ],
+            12: [
+                "/static/images/explore/placement_cell/placement1.jpg",
+                "/static/images/explore/placement_cell/placement2.jpg",
+                "/static/images/explore/placement_cell/placement3.jpg"
+            ],
+            13: [
+                "/static/images/explore/mech_block/mech1.jpg",
+                "/static/images/explore/mech_block/mech2.jpg",
+                "/static/images/explore/mech_block/mech3.jpg"
+            ],
+            14: [
+                "/static/images/explore/basketball_court/court1.jpg",
+                "/static/images/explore/basketball_court/court2.jpg",
+                "/static/images/explore/basketball_court/court3.jpg"
+            ]
+        };
+
+        // Graph structure - Updated with correct connections
+        const graph = {
+            1: { 2: 1, 13: 1, 14: 1 },
+            2: { 1: 1, 3: 1, 5: 1 },
+            3: { 2: 1, 4: 1, 5: 1 },
+            4: { 3: 1 },
+            5: { 2: 1, 3: 1, 6: 1 },
+            6: { 5: 1, 7: 1, 8: 1 },  // Fixed: AIML connects to Architecture
+            7: { 6: 1 },  // Fixed: Architecture connects to AIML
+            8: { 6: 1, 9: 1 },
+            9: { 8: 1, 10: 1, 11: 1, 12: 1 },
+            10: { 9: 1, 11: 1, 12: 1 },
+            11: { 9: 1, 10: 1, 12: 1 },
+            12: { 9: 1, 10: 1, 11: 1, 13: 1 },
+            13: { 1: 1, 12: 1, 14: 1 },
+            14: { 1: 1, 13: 1 }
+        };
+
+        // Edge images mapping - USING YOUR LOCAL STEP IMAGES
+        const edgeImages = {
+            "1-2": [
+                "/static/images/steps/1-2/step1.jpg",
+                "/static/images/steps/1-2/step2.jpg"
+            ],
+            "1-13": [
+                "/static/images/steps/1-13/step1.jpg",
+                "/static/images/steps/1-13/step2.jpg",
+                "/static/images/steps/1-13/step3.jpg",
+                "/static/images/steps/1-13/step4.jpg"
+            ],
+            "1-14": [
+                "/static/images/steps/1-14/step1.jpg",
+                "/static/images/steps/1-14/step2.jpg",
+                "/static/images/steps/1-14/step3.jpg"
+            ],
+            "2-3": [
+                "/static/images/steps/2-3/step1.jpg",
+                "/static/images/steps/2-3/step2.jpg",
+                "/static/images/steps/2-3/step3.jpg",
+                "/static/images/steps/2-3/step4.jpg"
+            ],
+            "2-5": [
+                "/static/images/steps/2-5/step1.jpg",
+                "/static/images/steps/2-5/step2.jpg"
+            ],
+            "3-4": [
+                "/static/images/steps/3-4/step1.jpg",
+                "/static/images/steps/3-4/step2.jpg"
+            ],
+            "3-5": [
+                "/static/images/steps/3-5/step1.jpg",
+                "/static/images/steps/3-5/step2.jpg",
+                "/static/images/steps/3-5/step3.jpg"
+            ],
+            "5-6": [
+                "/static/images/steps/5-6/step1.jpg",
+                "/static/images/steps/5-6/step2.jpg"
+            ],
+            "6-7": [
+                "/static/images/steps/6-7/step1.jpg",
+                "/static/images/steps/6-7/step2.jpg"
+            ],
+            "6-8": [
+                "/static/images/steps/6-8/step1.jpg",
+                "/static/images/steps/6-8/step2.jpg"
+            ],
+            "8-9": [
+                "/static/images/steps/8-9/step1.jpg",
+                "/static/images/steps/8-9/step2.jpg"
+            ],
+            "9-10": [
+                "/static/images/steps/9-10/step1.jpg",
+                "/static/images/steps/9-10/step2.jpg"
+            ],
+            "9-11": [
+                "/static/images/steps/9-11/step1.jpg",
+                "/static/images/steps/9-11/step2.jpg"
+            ],
+            "9-12": [
+                "/static/images/steps/9-12/step1.jpg",
+                "/static/images/steps/9-12/step2.jpg"
+            ],
+            "10-11": [
+                "/static/images/steps/10-11/step1.jpg",
+                "/static/images/steps/10-11/step2.jpg",
+                "/static/images/steps/10-11/step3.jpg",
+                "/static/images/steps/10-11/step4.jpg",
+                "/static/images/steps/10-11/step5.jpg"
+            ],
+            "10-12": [
+                "/static/images/steps/10-12/step1.jpg",
+                "/static/images/steps/10-12/step2.jpg"
+            ],
+            "11-12": [
+                "/static/images/steps/11-12/step1.jpg",
+                "/static/images/steps/11-12/step2.jpg"
+            ],
+            "12-13": [
+                "/static/images/steps/12-13/step1.jpg",
+                "/static/images/steps/12-13/step2.jpg"
+            ],
+            "13-14": [
+                "/static/images/steps/13-14/step1.jpg",
+                "/static/images/steps/13-14/step2.jpg",
+                "/static/images/steps/13-14/step3.jpg",
+                "/static/images/steps/13-14/step4.jpg",
+                "/static/images/steps/13-14/step5.jpg"
+            ],
+            
+            // Reverse paths
+            "2-1": [
+                "/static/images/steps/1-2/step2.jpg",
+                "/static/images/steps/1-2/step1.jpg"
+            ],
+            "13-1": [
+                "/static/images/steps/1-13/step4.jpg",
+                "/static/images/steps/1-13/step3.jpg",
+                "/static/images/steps/1-13/step2.jpg",
+                "/static/images/steps/1-13/step1.jpg"
+            ],
+            "14-1": [
+                "/static/images/steps/1-14/step3.jpg",
+                "/static/images/steps/1-14/step2.jpg",
+                "/static/images/steps/1-14/step1.jpg"
+            ],
+            "3-2": [
+                "/static/images/steps/2-3/step4.jpg",
+                "/static/images/steps/2-3/step3.jpg",
+                "/static/images/steps/2-3/step2.jpg",
+                "/static/images/steps/2-3/step1.jpg"
+            ],
+            "5-2": [
+                "/static/images/steps/2-5/step2.jpg",
+                "/static/images/steps/2-5/step1.jpg"
+            ],
+            "4-3": [
+                "/static/images/steps/3-4/step2.jpg",
+                "/static/images/steps/3-4/step1.jpg"
+            ],
+            "5-3": [
+                "/static/images/steps/3-5/step3.jpg",
+                "/static/images/steps/3-5/step2.jpg",
+                "/static/images/steps/3-5/step1.jpg"
+            ],
+            "6-5": [
+                "/static/images/steps/5-6/step2.jpg",
+                "/static/images/steps/5-6/step1.jpg"
+            ],
+            "7-6": [
+                "/static/images/steps/6-7/step2.jpg",
+                "/static/images/steps/6-7/step1.jpg"
+            ],
+            "8-6": [
+                "/static/images/steps/6-8/step2.jpg",
+                "/static/images/steps/6-8/step1.jpg"
+            ],
+            "9-8": [
+                "/static/images/steps/8-9/step2.jpg",
+                "/static/images/steps/8-9/step1.jpg"
+            ],
+            "10-9": [
+                "/static/images/steps/9-10/step2.jpg",
+                "/static/images/steps/9-10/step1.jpg"
+            ],
+            "11-9": [
+                "/static/images/steps/9-11/step2.jpg",
+                "/static/images/steps/9-11/step1.jpg"
+            ],
+            "12-9": [
+                "/static/images/steps/9-12/step2.jpg",
+                "/static/images/steps/9-12/step1.jpg"
+            ],
+            "11-10": [
+                "/static/images/steps/10-11/step5.jpg",
+                "/static/images/steps/10-11/step4.jpg",
+                "/static/images/steps/10-11/step3.jpg",
+                "/static/images/steps/10-11/step2.jpg",
+                "/static/images/steps/10-11/step1.jpg"
+            ],
+            "12-10": [
+                "/static/images/steps/10-12/step2.jpg",
+                "/static/images/steps/10-12/step1.jpg"
+            ],
+            "12-11": [
+                "/static/images/steps/11-12/step2.jpg",
+                "/static/images/steps/11-12/step1.jpg"
+            ],
+            "13-12": [
+                "/static/images/steps/12-13/step2.jpg",
+                "/static/images/steps/12-13/step1.jpg"
+            ],
+            "14-13": [
+                "/static/images/steps/13-14/step5.jpg",
+                "/static/images/steps/13-14/step4.jpg",
+                "/static/images/steps/13-14/step3.jpg",
+                "/static/images/steps/13-14/step2.jpg",
+                "/static/images/steps/13-14/step1.jpg"
+            ]
+        };
+
+        // Direction instructions
+        const directionInstructions = {
+            "1-2": "Walk straight from College Gate towards Admin Block",
+            "1-13": "Take the path from College Gate towards Mech Block",
+            "1-14": "Head towards Basketball Court from College Gate",
+            "2-3": "Turn right from Admin Block towards EC Block",
+            "2-5": "Continue forward from Admin Block towards ISE Block",
+            "3-4": "Turn left from EC Block towards Girls Hostel",
+            "3-5": "Continue straight from EC Block towards ISE Block",
+            "5-6": "Walk from ISE Block towards AIML Block",
+            "6-7": "Turn right from AIML Block towards Architecture Block",
+            "6-8": "Continue forward from AIML Block towards Library",
+            "8-9": "Proceed from Library towards Food Court",
+            "9-10": "Walk straight from Food Court towards Auditorium",
+            "9-11": "Turn left from Food Court towards Temple",
+            "9-12": "Turn right from Food Court towards Placement Cell",
+            "10-11": "Move from Auditorium towards Temple",
+            "10-12": "Continue from Auditorium towards Placement Cell",
+            "11-12": "Walk between Temple and Placement Cell",
+            "12-13": "Head from Placement Cell towards Mech Block",
+            "13-14": "Walk from Mech Block towards Basketball Court",
+            
+            // Reverse directions
+            "2-1": "Return to College Gate from Admin Block",
+            "13-1": "Head back to College Gate from Mech Block",
+            "14-1": "Return to College Gate from Basketball Court",
+            "3-2": "Go back to Admin Block from EC Block",
+            "5-2": "Return to Admin Block from ISE Block",
+            "4-3": "Go back to EC Block from Girls Hostel",
+            "5-3": "Return to EC Block from ISE Block",
+            "6-5": "Go back to ISE Block from AIML Block",
+            "7-6": "Return to AIML Block from Architecture Block",
+            "8-6": "Go back to AIML Block from Library",
+            "9-8": "Return to Library from Food Court",
+            "10-9": "Go back to Food Court from Auditorium",
+            "11-9": "Return to Food Court from Temple",
+            "12-9": "Go back to Food Court from Placement Cell",
+            "11-10": "Return to Auditorium from Temple",
+            "12-10": "Go back to Auditorium from Placement Cell",
+            "12-11": "Move between Placement Cell and Temple",
+            "13-12": "Return to Placement Cell from Mech Block",
+            "14-13": "Go back to Mech Block from Basketball Court"
+        };
+
+        // Location descriptions
+        const locationDescriptions = {
+            'College Gate': 'the main entrance of the college campus with security checkpost',
+            'Admin Block': 'administrative building with principal office and administrative departments',
+            'EC Block': 'Electronics and Communication department with labs and classrooms',
+            'Girls Hostel': 'residential accommodation for female students',
+            'ISE Block': 'Information Science and Engineering department with computer labs and faculty offices',
+            'AIML Block': 'Artificial Intelligence and Machine Learning department with AI research labs',
+            'Architecture Block': 'Architecture department with design studios and workshops',
+            'Library': 'the central library with extensive collection of books and digital resources',
+            'Food Court': 'campus dining area with multiple food options',
+            'Auditorium': 'the main event hall for seminars, conferences and cultural events',
+            'Temple': 'campus spiritual center for meditation and prayers',
+            'Placement Cell': 'career development center with training rooms and placement office',
+            'Mech Block': 'Mechanical Engineering department with workshops and labs',
+            'Basket Ball Court': 'sports facility for basketball games and practice'
+        };
+
+        // Location features
+        const locationFeatures = {
+            'College Gate': ['Security Checkpoint', 'Visitor Registration', 'Information Desk', 'Parking Area'],
+            'Admin Block': ['Principal Office', 'Accounts Department', 'Examination Cell', 'Student Affairs'],
+            'EC Block': ['Electronics Lab', 'Communication Lab', 'Faculty Offices', 'Project Room'],
+            'Girls Hostel': ['Residential Rooms', 'Dining Hall', 'Common Room', 'Study Area'],
+            'ISE Block': ['Computer Labs', 'Server Room', 'Faculty Cabin', 'Seminar Hall'],
+            'AIML Block': ['AI Research Lab', 'Data Science Center', 'Robotics Lab', 'Conference Room'],
+            'Architecture Block': ['Design Studio', 'Model Workshop', 'Material Library', 'Exhibition Space'],
+            'Library': ['Reading Hall', 'Digital Section', 'Group Study Rooms', 'Computer Lab'],
+            'Food Court': ['Multiple Counters', 'Beverage Station', 'Seating Area', 'Snack Bar'],
+            'Auditorium': ['Main Hall', 'Stage', 'Green Rooms', 'Audio-Visual Room'],
+            'Temple': ['Prayer Hall', 'Meditation Room', 'Peaceful Garden', 'Community Space'],
+            'Placement Cell': ['Interview Rooms', 'Training Hall', 'Career Counseling', 'Company Lounge'],
+            'Mech Block': ['Machine Workshop', 'CAD/CAM Lab', 'Thermodynamics Lab', 'Project Area'],
+            'Basket Ball Court': ['Main Court', 'Seating Area', 'Equipment Storage', 'Scoreboard']
+        };
+
+        // Navigation state
+        let currentRoute = [];
+        let allNavigationImages = []; // Combined: location + steps + location + steps...
+        let currentStepIndex = 0;
+        let viewer = null;
+        let isExploreMode = false;
+        let currentExploreLocation = null;
+        let destinationId = null;
+        let hasReachedDestination = false;
+
+        // Dijkstra's algorithm
+        function dijkstra(start, end) {
+            const distances = {};
+            const previous = {};
+            const unvisited = new Set();
+
+            campusLocations.forEach(loc => {
+                distances[loc.id] = Infinity;
+                previous[loc.id] = null;
+                unvisited.add(loc.id);
+            });
+
+            distances[start] = 0;
+
+            while (unvisited.size > 0) {
+                let current = null;
+                let minDist = Infinity;
+                
+                unvisited.forEach(node => {
+                    if (distances[node] < minDist) {
+                        minDist = distances[node];
+                        current = node;
+                    }
+                });
+
+                if (current === null || current === end) break;
+                
+                unvisited.delete(current);
+
+                if (graph[current]) {
+                    Object.keys(graph[current]).forEach(neighbor => {
+                        const neighborId = parseInt(neighbor);
+                        const alt = distances[current] + graph[current][neighbor];
+                        if (alt < distances[neighborId]) {
+                            distances[neighborId] = alt;
+                            previous[neighborId] = current;
+                        }
+                    });
+                }
+            }
+
+            const path = [];
+            let current = end;
+            while (current !== null) {
+                path.unshift(current);
+                current = previous[current];
+            }
+
+            return path[0] === start ? path : [];
+        }
+
+        function getLocationName(id) {
+            const location = campusLocations.find(l => l.id === id);
+            return location ? location.name : 'Unknown';
+        }
+
+        // Collect images with location nodes integrated
+        function collectCompleteNavigationSequence(path) {
+            const allImages = [];
+            
+            // Add starting location image
+            if (path.length > 0 && locationImages[path[0]]) {
+                allImages.push({
+                    url: locationImages[path[0]],
+                    type: 'location',
+                    locationId: path[0],
+                    locationName: getLocationName(path[0]),
+                    description: `Starting point: ${getLocationName(path[0])}`
+                });
+            }
+            
+            // Loop through path and add steps + location images
+            for (let i = 0; i < path.length - 1; i++) {
+                const from = path[i];
+                const to = path[i + 1];
+                const edgeKey = `${from}-${to}`;
+                const fromName = getLocationName(from);
+                const toName = getLocationName(to);
+                
+                // Add step images between locations
+                if (edgeImages[edgeKey]) {
+                    edgeImages[edgeKey].forEach((img, idx) => {
+                        allImages.push({
+                            url: img,
+                            type: 'step',
+                            from: from,
+                            to: to,
+                            fromName: fromName,
+                            toName: toName,
+                            edgeKey: edgeKey,
+                            direction: directionInstructions[edgeKey] || "Continue forward",
+                            stepInEdge: idx + 1,
+                            totalInEdge: edgeImages[edgeKey].length
+                        });
+                    });
+                }
+                
+                // Add destination location image
+                if (locationImages[to]) {
+                    allImages.push({
+                        url: locationImages[to],
+                        type: 'location',
+                        locationId: to,
+                        locationName: getLocationName(to),
+                        description: i === path.length - 2 ? 
+                            `Final destination: ${getLocationName(to)}` : 
+                            `Passing through: ${getLocationName(to)}`
+                    });
+                }
+            }
+            
+            return allImages;
+        }
+
+        function initViewer(imageUrl) {
+            if (viewer) {
+                viewer.destroy();
+            }
+
+            viewer = pannellum.viewer('panorama', {
+                type: 'equirectangular',
+                panorama: imageUrl,
+                autoLoad: true,
+                compass: true,
+                showControls: true,
+                mouseZoom: true,
+                draggable: true,
+                showFullscreenCtrl: true,
+                showZoomCtrl: true,
+                keyboardZoom: true,
+                autoRotate: -2,
+                autoRotateInactivityDelay: 3000,
+                pitch: 0,
+                yaw: 0,
+                hfov: 100
+            });
+        }
+
+        function checkDestinationReached() {
+            if (currentStepIndex === allNavigationImages.length - 1 && !hasReachedDestination) {
+                hasReachedDestination = true;
+                showDestinationReached();
+            }
+        }
+
+        function showDestinationReached() {
+            const destinationReachedModal = document.getElementById('destinationReached');
+            const destName = getLocationName(destinationId);
+            
+            document.getElementById('destinationName').textContent = `You have arrived at ${destName}`;
+            destinationReachedModal.style.display = 'block';
+
+            const exploreBtn = document.getElementById('exploreBtn');
+            exploreBtn.disabled = false;
+            exploreBtn.classList.add('unlocked');
+            exploreBtn.innerHTML = '🔓 Explore Mode (3 Views) - UNLOCKED!';
+
+            console.log('🎉 Destination reached!', destName);
+        }
+
+        function updateNavigationUI() {
+            if (allNavigationImages.length === 0) return;
+
+            const current = allNavigationImages[currentStepIndex];
+            const progress = ((currentStepIndex + 1) / allNavigationImages.length) * 100;
+
+            // Update based on image type
+            if (current.type === 'location') {
+                // Location node
+                document.getElementById('currentLocationName').textContent = 
+                    `📍 ${current.locationName}`;
+                document.getElementById('directionText').textContent = current.description;
+                document.getElementById('imageType').textContent = '🏢 Location Node';
+                
+                // Show location badge
+                document.getElementById('locationBadgeContainer').innerHTML = 
+                    `<span class="location-badge">📍 AT LOCATION</span>`;
+                
+                // Update mode indicator
+                const modeIndicator = document.getElementById('modeIndicator');
+                modeIndicator.textContent = `📍 ${current.locationName}`;
+                modeIndicator.classList.add('location-node');
+                
+                updateLocationCard(current.locationName);
+            } else {
+                // Step image
+                document.getElementById('currentLocationName').textContent = 
+                    `${current.fromName} → ${current.toName}`;
+                document.getElementById('directionText').textContent = current.direction;
+                document.getElementById('imageType').textContent = 
+                    `🚶 Step ${current.stepInEdge}/${current.totalInEdge}`;
+                
+                document.getElementById('locationBadgeContainer').innerHTML = '';
+                
+                const modeIndicator = document.getElementById('modeIndicator');
+                modeIndicator.textContent = '🧭 Navigation Mode';
+                modeIndicator.classList.remove('location-node');
+                
+                updateLocationCard(current.fromName);
+            }
+
+            document.getElementById('currentStep').textContent = 
+                `Image ${currentStepIndex + 1} of ${allNavigationImages.length}`;
+
+            document.getElementById('overallProgress').textContent = 
+                `${currentStepIndex + 1} / ${allNavigationImages.length} images`;
+
+            document.getElementById('progressFill').style.width = `${progress}%`;
+
+            document.getElementById('prevBtn').disabled = currentStepIndex === 0;
+            document.getElementById('nextBtn').disabled = currentStepIndex === allNavigationImages.length - 1;
+
+            if (currentStepIndex === allNavigationImages.length - 1) {
+                document.getElementById('nextBtn').textContent = '🎯 Reached Destination';
+                checkDestinationReached();
+            } else {
+                document.getElementById('nextBtn').textContent = 'Next ➡';
+            }
+
+            initViewer(current.url);
+            updateRoutePathHighlight();
+        }
+
+        function updateRoutePathHighlight() {
+            if (allNavigationImages.length === 0) return;
+
+            const current = allNavigationImages[currentStepIndex];
+            const routePathItems = document.querySelectorAll('.route-path li');
+
+            // Determine current location ID
+            let currentLocationId = null;
+            if (current.type === 'location') {
+                currentLocationId = current.locationId;
+            } else {
+                currentLocationId = current.from;
+            }
+
+            routePathItems.forEach((item, index) => {
+                item.classList.remove('active', 'completed', 'upcoming');
+                
+                const locationId = currentRoute[index];
+                const currentLocationIndex = currentRoute.indexOf(currentLocationId);
+                
+                if (index < currentLocationIndex) {
+                    item.classList.add('completed');
+                } else if (index === currentLocationIndex) {
+                    item.classList.add('active');
+                } else {
+                    item.classList.add('upcoming');
+                }
+            });
+        }
+
+        function updateLocationCard(locationName) {
+            const card = document.getElementById('locationCard');
+            card.style.display = 'block';
+            
+            document.getElementById('locationTitle').textContent = locationName;
+            document.getElementById('locationDesc').textContent = locationDescriptions[locationName] || '';
+            
+            const features = locationFeatures[locationName] || [];
+            const featuresList = document.getElementById('featuresList');
+            featuresList.innerHTML = '';
+            
+            features.forEach(feature => {
+                const li = document.createElement('li');
+                li.textContent = feature;
+                featuresList.appendChild(li);
+            });
+        }
+
+        function displayRouteInfo(path) {
+            const routeInfo = document.getElementById('routeInfo');
+            routeInfo.style.display = 'block';
+            
+            const totalDistance = path.length - 1;
+            document.getElementById('totalLocations').textContent = path.length;
+            document.getElementById('totalSteps').textContent = allNavigationImages.length;
+            document.getElementById('totalDistance').textContent = totalDistance;
+            
+            const routePath = document.getElementById('routePath');
+            routePath.innerHTML = '';
+            
+            path.forEach((nodeId, idx) => {
+                const location = campusLocations.find(l => l.id === nodeId);
+                const li = document.createElement('li');
+                
+                if (idx === 0) {
+                    li.innerHTML = `<strong>Start:</strong> ${location.name}`;
+                    li.classList.add('active');
+                } else if (idx === path.length - 1) {
+                    li.innerHTML = `<strong>Destination:</strong> ${location.name}`;
+                    li.classList.add('destination');
+                } else {
+                    li.textContent = `${location.name}`;
+                    li.classList.add('upcoming');
+                }
+                
+                li.addEventListener('click', () => {
+                    jumpToLocation(nodeId);
+                });
+                
+                routePath.appendChild(li);
+            });
+        }
+
+        function jumpToLocation(locationId) {
+            if (!allNavigationImages.length) return;
+
+            // Find the first occurrence of this location
+            const imageIndex = allNavigationImages.findIndex(img => 
+                img.type === 'location' && img.locationId === locationId
+            );
+            
+            if (imageIndex >= 0) {
+                currentStepIndex = imageIndex;
+                updateNavigationUI();
+            }
+        }
+
+        function activateExploreMode(locationId) {
+            isExploreMode = true;
+            currentExploreLocation = locationId;
+
+            const location = campusLocations.find(l => l.id === locationId);
+            const images = exploreImages[locationId];
+
+            if (!images || images.length === 0) {
+                alert('No explore images available for this location');
+                return;
+            }
+
+            document.getElementById('destinationReached').style.display = 'none';
+            document.getElementById('navOverlay').style.display = 'none';
+
+            const modeIndicator = document.getElementById('modeIndicator');
+            modeIndicator.textContent = '🔍 Explore Mode';
+            modeIndicator.classList.add('explore-mode');
+            modeIndicator.classList.remove('location-node');
+            modeIndicator.style.display = 'block';
+
+            const exploreOverlay = document.getElementById('exploreOverlay');
+            exploreOverlay.style.display = 'block';
+            document.getElementById('exploreLocation').textContent = `Exploring: ${location.name}`;
+
+            const thumbnailsContainer = document.getElementById('exploreThumbnails');
+            thumbnailsContainer.innerHTML = '';
+
+            images.forEach((imgUrl, idx) => {
+                const thumb = document.createElement('img');
+                thumb.src = imgUrl;
+                thumb.className = 'explore-thumb';
+                if (idx === 0) thumb.classList.add('active');
+                thumb.title = `View ${idx + 1}`;
+                
+                thumb.addEventListener('click', () => {
+                    document.querySelectorAll('.explore-thumb').forEach(t => t.classList.remove('active'));
+                    thumb.classList.add('active');
+                    initViewer(imgUrl);
+                });
+                
+                thumbnailsContainer.appendChild(thumb);
+            });
+
+            initViewer(images[0]);
+            updateLocationCard(location.name);
+        }
+
+        function deactivateExploreMode() {
+            isExploreMode = false;
+            document.getElementById('exploreOverlay').style.display = 'none';
+            document.getElementById('modeIndicator').style.display = 'none';
+        }
+
+        function initializeDropdowns() {
+            const sourceSelect = document.getElementById('source');
+            const destSelect = document.getElementById('destination');
+
+            campusLocations.forEach(location => {
+                const option1 = document.createElement('option');
+                option1.value = location.id;
+                option1.textContent = location.name;
+                sourceSelect.appendChild(option1);
+
+                const option2 = document.createElement('option');
+                option2.value = location.id;
+                option2.textContent = location.name;
+                destSelect.appendChild(option2);
+            });
+        }
+
+        // Event listeners
+        document.getElementById('startNavBtn').addEventListener('click', () => {
+            const sourceId = parseInt(document.getElementById('source').value);
+            const destId = parseInt(document.getElementById('destination').value);
+
+            if (!sourceId || !destId) {
+                alert('Please select both source and destination');
+                return;
+            }
+
+            if (sourceId === destId) {
+                alert('Source and destination cannot be the same');
+                return;
+            }
+
+            deactivateExploreMode();
+            hasReachedDestination = false;
+            destinationId = destId;
+            document.getElementById('destinationReached').style.display = 'none';
+
+            const exploreBtn = document.getElementById('exploreBtn');
+            exploreBtn.disabled = true;
+            exploreBtn.classList.remove('unlocked');
+            exploreBtn.innerHTML = '🔒 Explore Mode (Reach Destination)';
+
+            currentRoute = dijkstra(sourceId, destId);
+            
+            if (currentRoute.length === 0) {
+                alert('No route found between selected locations');
+                return;
+            }
+
+            // Collect complete sequence with locations integrated
+            allNavigationImages = collectCompleteNavigationSequence(currentRoute);
+            currentStepIndex = 0;
+
+            if (allNavigationImages.length === 0) {
+                alert('No images available for this route');
+                return;
+            }
+
+            const modeIndicator = document.getElementById('modeIndicator');
+            modeIndicator.style.display = 'block';
+
+            document.getElementById('navOverlay').style.display = 'block';
+            displayRouteInfo(currentRoute);
+            updateNavigationUI();
+
+            console.log('Complete sequence:', allNavigationImages.map((img, idx) => 
+                `${idx + 1}. ${img.type === 'location' ? `📍 ${img.locationName}` : `🚶 Step ${img.stepInEdge}`}`
+            ).join('\n'));
+        });
+
+        document.getElementById('exploreBtn').addEventListener('click', () => {
+            if (!hasReachedDestination) {
+                alert('Please complete navigation to destination first!');
+                return;
+            }
+            activateExploreMode(destinationId);
+        });
+
+        document.getElementById('exploreDestinationBtn').addEventListener('click', () => {
+            activateExploreMode(destinationId);
+        });
+
+        document.getElementById('continueBtn').addEventListener('click', () => {
+            document.getElementById('destinationReached').style.display = 'none';
+        });
+
+        document.getElementById('prevBtn').addEventListener('click', () => {
+            if (currentStepIndex > 0) {
+                currentStepIndex--;
+                updateNavigationUI();
+            }
+        });
+
+        document.getElementById('nextBtn').addEventListener('click', () => {
+            if (currentStepIndex < allNavigationImages.length - 1) {
+                currentStepIndex++;
+                updateNavigationUI();
+            }
+        });
+
+        // Feedback functionality
+        document.querySelectorAll('.rating-stars .star').forEach(star => {
+            star.addEventListener('click', function() {
+                const rating = this.getAttribute('data-rating');
+                document.querySelectorAll('.rating-stars .star').forEach(s => {
+                    s.classList.toggle('active', s.getAttribute('data-rating') <= rating);
+                });
+            });
+        });
+
+        document.getElementById('submitFeedback').addEventListener('click', function() {
+            const rating = document.querySelector('.rating-stars .star.active:last-child')?.getAttribute('data-rating') || 0;
+            const comments = document.getElementById('feedbackComments').value;
+
+            if (rating == 0) {
+                alert('Please select a rating');
+                return;
+            }
+
+            fetch('/api/feedback', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    rating: parseInt(rating),
+                    comments: comments
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                alert('Thank you for your feedback!');
+                document.getElementById('feedbackComments').value = '';
+                document.querySelectorAll('.rating-stars .star').forEach(s => s.classList.remove('active'));
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('Error submitting feedback');
+            });
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (isExploreMode) return;
+            
+            if (e.key === 'ArrowLeft' && currentStepIndex > 0) {
+                currentStepIndex--;
+                updateNavigationUI();
+            } else if (e.key === 'ArrowRight' && currentStepIndex < allNavigationImages.length - 1) {
+                currentStepIndex++;
+                updateNavigationUI();
+            }
+        });
+
+        window.addEventListener('load', () => {
+            initializeDropdowns();
+            console.log('Campus Navigator - Virtual Tour initialized');
+        });
+    </script>
+</body>
+</html>

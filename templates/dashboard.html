@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="dashboard">
+    <div class="dashboard-header">
+        <h1>Welcome, {{ session.username }}! 👋</h1>
+        <p>Ready to explore the campus?</p>
+    </div>
+
+    <div class="dashboard-actions">
+        <div class="action-card">
+            <h3>🚀 Start Virtual Tour</h3>
+            <p>Begin your immersive campus exploration</p>
+            <a href="{{ url_for('tour') }}" class="btn btn-primary">Start Tour</a>
+        </div>
+        
+        <div class="action-card">
+            <h3>📊 Tour History</h3>
+            <p>View your previous tours and progress</p>
+            <button class="btn btn-secondary" disabled>Coming Soon</button>
+        </div>
+        
+        <div class="action-card">
+            <h3>⭐ Give Feedback</h3>
+            <p>Share your experience with us</p>
+            <button class="btn btn-secondary" onclick="showFeedbackForm()">Provide Feedback</button>
+        </div>
+    </div>
+</div>
+
+<!-- Feedback Modal -->
+<div id="feedbackModal" class="modal">
+    <div class="modal-content">
+        <span class="close">&times;</span>
+        <h3>Share Your Feedback</h3>
+        <form id="feedbackForm">
+            <div class="form-group">
+                <label>Tour Rating:</label>
+                <div class="rating-stars">
+                    {% for i in range(1, 6) %}
+                        <span class="star" data-rating="{{ i }}">★</span>
+                    {% endfor %}
+                </div>
+            </div>
+            <div class="form-group">
+                <label for="comments">Comments:</label>
+                <textarea id="comments" rows="4" placeholder="Share your experience..."></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary">Submit Feedback</button>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function showFeedbackForm() {
+    document.getElementById('feedbackModal').style.display = 'block';
+}
+
+document.querySelectorAll('.star').forEach(star => {
+    star.addEventListener('click', function() {
+        const rating = this.getAttribute('data-rating');
+        document.querySelectorAll('.star').forEach(s => {
+            s.classList.toggle('active', s.getAttribute('data-rating') <= rating);
+        });
+    });
+});
+
+document.querySelector('.close').addEventListener('click', function() {
+    document.getElementById('feedbackModal').style.display = 'none';
+});
+
+document.getElementById('feedbackForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    const rating = document.querySelector('.star.active:last-child')?.getAttribute('data-rating') || 0;
+    const comments = document.getElementById('comments').value;
+    
+    fetch('/api/feedback', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            rating: parseInt(rating),
+            comments: comments
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        alert('Thank you for your feedback!');
+        document.getElementById('feedbackModal').style.display = 'none';
+        document.getElementById('feedbackForm').reset();
+        document.querySelectorAll('.star').forEach(s => s.classList.remove('active'));
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error submitting feedback');
+    });
+});
+</script>
+{% endblock %}
