@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="https://cdn.pannellum.org/2.5/pannellum.css"/>
     <script type="text/javascript" src="https://cdn.pannellum.org/2.5/pannellum.js"></script>
     <style>
+        /* All CSS styles remain exactly the same as before */
         * {
             margin: 0;
             padding: 0;
@@ -508,6 +509,46 @@
             color: #ffd700;
         }
         
+        /* Voice Assistant Controls */
+        .voice-controls {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            display: flex;
+            gap: 10px;
+            z-index: 100;
+        }
+        
+        .voice-btn {
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            border: none;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 1.2rem;
+            transition: all 0.3s ease;
+            backdrop-filter: blur(10px);
+        }
+        
+        .voice-btn:hover {
+            background: rgba(102, 126, 234, 0.9);
+            transform: scale(1.1);
+        }
+        
+        .voice-btn.active {
+            background: rgba(245, 87, 108, 0.9);
+            animation: pulse 1.5s infinite;
+        }
+        
+        .voice-btn.muted {
+            background: rgba(255, 0, 0, 0.7);
+        }
+        
         @media (max-width: 968px) {
             .main-content {
                 grid-template-columns: 1fr;
@@ -521,7 +562,13 @@
                 max-width: 95%;
                 padding: 15px 20px;
             }
+            
+            .voice-controls {
+                top: 10px;
+                right: 10px;
+            }
         }
+        
     </style>
 </head>
 <body>
@@ -552,9 +599,10 @@
                 <div class="route-info" id="routeInfo" style="display: none;">
                     <h4>📋 Route Overview</h4>
                     <div class="route-summary">
-                        <p><strong>Total Locations:</strong> <span id="totalLocations">0</span></p>
-                        <p><strong>Total Images:</strong> <span id="totalSteps">0</span> (locations + steps)</p>
-                        <p><strong>Total Distance:</strong> <span id="totalDistance">0</span> units</p>
+                        <p><strong>Path Locations:</strong> <span id="pathLocations">0</span></p>
+                        <p><strong>Total Steps:</strong> <span id="totalSteps">0</span></p>
+                        <p><strong>Total Distance:</strong> <span id="totalDistance">0</span> meters</p>
+                        <p><strong>Estimated Time:</strong> <span id="estimatedTime">0</span> minutes</p>
                     </div>
                     <h5 style="margin-bottom: 10px; color: #555;">Path:</h5>
                     <ul class="route-path" id="routePath"></ul>
@@ -586,11 +634,18 @@
             
             <div class="viewer-container">
                 <div id="panorama"></div>
+                
+                <!-- Voice Assistant Controls -->
+                <div class="voice-controls">
+                    <button id="voiceToggle" class="voice-btn" title="Toggle Voice Assistant">🔊</button>
+                    <button id="voiceMute" class="voice-btn" title="Mute Voice">🔇</button>
+                    <button id="voiceRepeat" class="voice-btn" title="Repeat Last Instruction">🔁</button>
+                </div>
 
                 <div class="destination-reached" id="destinationReached" style="display: none;">
                     <h2>🎉 Destination Reached!</h2>
                     <p id="destinationName">You have arrived at ISE Block</p>
-                    <button id="exploreDestinationBtn" class="btn-explore">🔍 Explore This Location (3 Views)</button>
+                    <button id="exploreDestinationBtn" class="btn-explore">🔍 Explore This Location</button>
                     <button id="continueBtn" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">Continue Viewing</button>
                 </div>
 
@@ -630,15 +685,123 @@
     </div>
 
     <script>
-        // Campus location data - Updated with correct order
+        // Voice Assistant Class
+        class VoiceAssistant {
+            constructor() {
+                this.speech = window.speechSynthesis;
+                this.isEnabled = true;
+                this.isMuted = false;
+                this.currentUtterance = null;
+                this.lastMessage = "";
+                
+                // Voice settings
+                this.voiceSettings = {
+                    rate: 0.9,
+                    pitch: 1,
+                    volume: 1
+                };
+                
+                this.init();
+            }
+            
+            init() {
+                // Wait for voices to load
+                if (this.speech.getVoices().length === 0) {
+                    this.speech.addEventListener('voiceschanged', () => {
+                        this.setupVoice();
+                    });
+                } else {
+                    this.setupVoice();
+                }
+            }
+            
+            setupVoice() {
+                // Try to find a natural-sounding voice
+                const voices = this.speech.getVoices();
+                const preferredVoices = voices.filter(voice => 
+                    voice.lang.includes('en') && 
+                    (voice.name.includes('Google') || voice.name.includes('Natural') || voice.name.includes('Samantha'))
+                );
+                
+                if (preferredVoices.length > 0) {
+                    this.selectedVoice = preferredVoices[0];
+                } else {
+                    this.selectedVoice = voices.find(voice => voice.lang.includes('en')) || voices[0];
+                }
+            }
+            
+            speak(text, callback = null) {
+                if (!this.isEnabled || this.isMuted) return;
+                
+                // Cancel any ongoing speech
+                this.speech.cancel();
+                
+                // Create new utterance
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.rate = this.voiceSettings.rate;
+                utterance.pitch = this.voiceSettings.pitch;
+                utterance.volume = this.voiceSettings.volume;
+                
+                if (this.selectedVoice) {
+                    utterance.voice = this.selectedVoice;
+                }
+                
+                // Store last message for repeat functionality
+                this.lastMessage = text;
+                this.currentUtterance = utterance;
+                
+                // Add event listeners
+                utterance.onend = () => {
+                    this.currentUtterance = null;
+                    if (callback) callback();
+                };
+                
+                utterance.onerror = (event) => {
+                    console.error('Speech synthesis error:', event);
+                    this.currentUtterance = null;
+                };
+                
+                // Speak the text
+                this.speech.speak(utterance);
+            }
+            
+            toggle() {
+                this.isEnabled = !this.isEnabled;
+                if (!this.isEnabled) {
+                    this.speech.cancel();
+                }
+                return this.isEnabled;
+            }
+            
+            toggleMute() {
+                this.isMuted = !this.isMuted;
+                if (this.isMuted) {
+                    this.speech.cancel();
+                }
+                return this.isMuted;
+            }
+            
+            repeat() {
+                if (this.lastMessage && !this.isMuted) {
+                    this.speak(this.lastMessage);
+                }
+            }
+            
+            stop() {
+                this.speech.cancel();
+                this.currentUtterance = null;
+            }
+        }
+
+        // Campus location data
         const campusLocations = [
             { id: 1, name: 'College Gate' },
             { id: 2, name: 'Admin Block' },
             { id: 3, name: 'EC Block' },
             { id: 4, name: 'Girls Hostel' },
-            { id: 5, name: 'ISE Block' },
-            { id: 6, name: 'AIML Block' },  // Fixed: 6th is AIML
-            { id: 7, name: 'Architecture Block' },  // Fixed: 7th is Architecture
+            { id: 5, name: 'ISE Block And CSE Block' },
+            { id: 6, name: 'Architecture Block' },  
+            { id: 7, name: 'AIML Block' }, 
             { id: 8, name: 'Library' },
             { id: 9, name: 'Food Court' },
             { id: 10, name: 'Auditorium' },
@@ -648,15 +811,15 @@
             { id: 14, name: 'Basket Ball Court' }
         ];
 
-        // Location node images - USING YOUR LOCAL IMAGES
+        // Location node images
         const locationImages = {
             1: "/static/images/locations/college_gate.jpg",
             2: "/static/images/locations/admin_block.jpg",
             3: "/static/images/locations/ec_block.jpg",
             4: "/static/images/locations/girls_hostel.jpg",
-            5: "/static/images/locations/ise_block.jpg",
-            6: "/static/images/locations/aiml_block.jpg",
-            7: "/static/images/locations/architecture_block.jpg",
+            5: "/static/images/locations/ise_block&cse_block.jpg",
+            6: "/static/images/locations/architecture_block.jpg",
+            7: "/static/images/locations/aiml_block.jpg",
             8: "/static/images/locations/library.jpg",
             9: "/static/images/locations/food_court.jpg",
             10: "/static/images/locations/auditorium.jpg",
@@ -666,176 +829,289 @@
             14: "/static/images/locations/basketball_court.jpg"
         };
 
-        // Explore mode images (3 views per location) - USING YOUR LOCAL IMAGES
+        // Explore mode images
         const exploreImages = {
             1: [
-                "/static/images/explore/college_gate/clg_gate1.jpg",
-                "/static/images/explore/college_gate/clg_gate2.jpg",
-                "/static/images/explore/college_gate/clg_gate3.jpg"
+                "/static/images/explore/College_Gate/collage1.jpg",
+                "/static/images/explore/College_Gate/1-2_step1.jpg"
             ],
             2: [
                 "/static/images/explore/admin_block/admin1.jpg",
                 "/static/images/explore/admin_block/admin2.jpg",
-                "/static/images/explore/admin_block/admin3.jpg"
+                "/static/images/explore/admin_block/admin3.jpg",                    
+                "/static/images/explore/admin_block/admin4.jpg",
+                "/static/images/explore/admin_block/admin5.jpg",
+                "/static/images/explore/admin_block/admin6.jpg",
+                "/static/images/explore/admin_block/admin7.jpg",
+                "/static/images/explore/admin_block/admin8.jpg",                    
+                "/static/images/explore/admin_block/admin9.jpg",
+                "/static/images/explore/admin_block/admin10.jpg",
             ],
             3: [
-                "/static/images/explore/ec_block/ec1.jpg",
-                "/static/images/explore/ec_block/ec2.jpg",
-                "/static/images/explore/ec_block/ec3.jpg"
-            ],
-            4: [
-                "/static/images/explore/girls_hostel/hostel1.jpg",
-                "/static/images/explore/girls_hostel/hostel2.jpg",
-                "/static/images/explore/girls_hostel/hostel3.jpg"
+                "/static/images/explore/EC_block/ec_classroom.jpg"
             ],
             5: [
-                "/static/images/explore/ise_block/ise1.jpg",
-                "/static/images/explore/ise_block/ise2.jpg",
-                "/static/images/explore/ise_block/ise3.jpg"
+                "/static/images/explore/ise_block&cse_block/ise&cse1.jpg",
+                "/static/images/explore/ise_block&cse_block/ise&cse2.jpg",
+                "/static/images/explore/ise_block&cse_block/ise&cse3.jpg",
+                "/static/images/explore/ise_block&cse_block/ise&cse4.jpg",
+                "/static/images/explore/ise_block&cse_block/ise&cse5.jpg",
+                "/static/images/explore/ise_block&cse_block/ise&cse6.jpg",
+                "/static/images/explore/ise_block&cse_block/ise_Hod_cabin.jpg",
+                "/static/images/explore/ise_block&cse_block/ise_staff_room.jpg",
+                "/static/images/explore/ise_block&cse_block/lab.jpg",
+                "/static/images/explore/ise_block&cse_block/classroom.jpg"
             ],
             6: [
-                "/static/images/explore/aiml_block/aiml1.jpg",
-                "/static/images/explore/aiml_block/aiml2.jpg",
-                "/static/images/explore/aiml_block/aiml3.jpg"
+                "/static/images/explore/architecture_block/classroom.jpg"
             ],
             7: [
-                "/static/images/explore/architecture_block/arch1.jpg",
-                "/static/images/explore/architecture_block/arch2.jpg",
-                "/static/images/explore/architecture_block/arch3.jpg"
+                "/static/images/explore/aiml_block/classroom.jpg",
             ],
             8: [
                 "/static/images/explore/library/lib1.jpg",
                 "/static/images/explore/library/lib2.jpg",
-                "/static/images/explore/library/lib3.jpg"
+                "/static/images/explore/library/lib3.jpg",
+                "/static/images/explore/library/lib4.jpg",
+                "/static/images/explore/library/lib5.jpg",
+                "/static/images/explore/library/lib6.jpg",
+                "/static/images/explore/library/lib7.jpg",
+                "/static/images/explore/library/lib8.jpg"
             ],
             9: [
-                "/static/images/explore/food_court/food1.jpg",
-                "/static/images/explore/food_court/food2.jpg",
-                "/static/images/explore/food_court/food3.jpg"
-            ],
-            10: [
-                "/static/images/explore/auditorium/audi1.jpg",
-                "/static/images/explore/auditorium/audi2.jpg",
-                "/static/images/explore/auditorium/audi3.jpg"
-            ],
-            11: [
-                "/static/images/explore/temple/temple1.jpg",
-                "/static/images/explore/temple/temple2.jpg",
-                "/static/images/explore/temple/temple3.jpg"
+                "/static/images/explore/food_court/food1.jpg"
             ],
             12: [
                 "/static/images/explore/placement_cell/placement1.jpg",
                 "/static/images/explore/placement_cell/placement2.jpg",
-                "/static/images/explore/placement_cell/placement3.jpg"
+                "/static/images/explore/placement_cell/placement3.jpg",
+                "/static/images/explore/placement_cell/placement4.jpg",
+                "/static/images/explore/placement_cell/placement5.jpg",
+                "/static/images/explore/placement_cell/placement6.jpg"
             ],
             13: [
                 "/static/images/explore/mech_block/mech1.jpg",
-                "/static/images/explore/mech_block/mech2.jpg",
-                "/static/images/explore/mech_block/mech3.jpg"
-            ],
-            14: [
-                "/static/images/explore/basketball_court/court1.jpg",
-                "/static/images/explore/basketball_court/court2.jpg",
-                "/static/images/explore/basketball_court/court3.jpg"
+                "/static/images/explore/mech_block/classroom.jpg"
             ]
         };
 
-        // Graph structure - Updated with correct connections
+        // Graph structure with step counts
         const graph = {
-            1: { 2: 1, 13: 1, 14: 1 },
-            2: { 1: 1, 3: 1, 5: 1 },
-            3: { 2: 1, 4: 1, 5: 1 },
+            1: { 2: 13, 13: 8, 14: 6 },
+            2: { 1: 13, 3: 14, 5: 18, 14:12, 13:14 },
+            3: { 2: 14, 4: 1, 5: 14 },
             4: { 3: 1 },
-            5: { 2: 1, 3: 1, 6: 1 },
-            6: { 5: 1, 7: 1, 8: 1 },  // Fixed: AIML connects to Architecture
-            7: { 6: 1 },  // Fixed: Architecture connects to AIML
-            8: { 6: 1, 9: 1 },
-            9: { 8: 1, 10: 1, 11: 1, 12: 1 },
-            10: { 9: 1, 11: 1, 12: 1 },
-            11: { 9: 1, 10: 1, 12: 1 },
-            12: { 9: 1, 10: 1, 11: 1, 13: 1 },
-            13: { 1: 1, 12: 1, 14: 1 },
-            14: { 1: 1, 13: 1 }
+            5: { 2: 18, 3: 14, 6: 10, 8: 13 },
+            6: { 5: 10, 7: 1, 8: 4 },
+            7: { 6: 1 },
+            8: { 5: 13, 6: 4, 9: 2 },
+            9: { 8: 2, 10: 1, 11: 6, 12: 4 },
+            10: { 9: 1, 11: 7, 12: 4 },
+            11: { 9: 6, 10: 7, 12: 5 },
+            12: { 9: 4, 10: 4, 11: 5, 13: 2 },
+            13: { 1: 8, 12: 2, 14: 2, 2:14},
+            14: { 1: 6, 13: 2, 2:12}
         };
 
-        // Edge images mapping - USING YOUR LOCAL STEP IMAGES
+        // Edge images mapping
         const edgeImages = {
             "1-2": [
                 "/static/images/steps/1-2/step1.jpg",
-                "/static/images/steps/1-2/step2.jpg"
+                "/static/images/steps/1-2/step2.jpg",
+                "/static/images/steps/1-2/step3.jpg",
+                "/static/images/steps/1-2/step4.jpg",
+                "/static/images/steps/1-2/step5.jpg",
+                "/static/images/steps/1-2/step6.jpg",
+                "/static/images/steps/1-2/step7.jpg",
+                "/static/images/steps/1-2/step8.jpg",
+                "/static/images/steps/1-2/step9.jpg",
+                "/static/images/steps/1-2/step10.jpg",
+                "/static/images/steps/1-2/step11.jpg",
+                "/static/images/steps/1-2/step12.jpg",
+                "/static/images/steps/1-2/step13.jpg"
             ],
             "1-13": [
                 "/static/images/steps/1-13/step1.jpg",
                 "/static/images/steps/1-13/step2.jpg",
                 "/static/images/steps/1-13/step3.jpg",
-                "/static/images/steps/1-13/step4.jpg"
+                "/static/images/steps/1-13/step4.jpg",
+                "/static/images/steps/1-13/step5.jpg",
+                "/static/images/steps/1-13/step6.jpg",
+                "/static/images/steps/1-13/step7.jpg",
+                "/static/images/steps/1-13/step8.jpg"
             ],
             "1-14": [
                 "/static/images/steps/1-14/step1.jpg",
                 "/static/images/steps/1-14/step2.jpg",
-                "/static/images/steps/1-14/step3.jpg"
+                "/static/images/steps/1-14/step3.jpg",
+                "/static/images/steps/1-14/step4.jpg",
+                "/static/images/steps/1-14/step5.jpg",
+                "/static/images/steps/1-14/step6.jpg"
             ],
             "2-3": [
                 "/static/images/steps/2-3/step1.jpg",
                 "/static/images/steps/2-3/step2.jpg",
                 "/static/images/steps/2-3/step3.jpg",
-                "/static/images/steps/2-3/step4.jpg"
+                "/static/images/steps/2-3/step4.jpg",
+                "/static/images/steps/2-3/step5.jpg",
+                "/static/images/steps/2-3/step6.jpg",
+                "/static/images/steps/2-3/step7.jpg",
+                "/static/images/steps/2-3/step8.jpg",
+                "/static/images/steps/2-3/step9.jpg",
+                "/static/images/steps/2-3/step10.jpg",
+                "/static/images/steps/2-3/step11.jpg",
+                "/static/images/steps/2-3/step12.jpg",
+                "/static/images/steps/2-3/step13.jpg",
+                "/static/images/steps/2-3/step14.jpg"
+            ],
+             
+            "2-14": [
+                "/static/images/steps/2-14/step1.jpg",
+                "/static/images/steps/2-14/step2.jpg",
+                "/static/images/steps/2-14/step3.jpg",
+                "/static/images/steps/2-14/step4.jpg",
+                "/static/images/steps/2-14/step5.jpg",
+                "/static/images/steps/2-14/step6.jpg",
+                "/static/images/steps/2-14/step7.jpg",
+                "/static/images/steps/2-14/step8.jpg",
+                "/static/images/steps/2-14/step9.jpg",
+                "/static/images/steps/2-14/step10.jpg",
+                "/static/images/steps/2-14/step11.jpg",
+                "/static/images/steps/2-14/step12.jpg"
+            ],
+            "2-13": [
+                "/static/images/steps/2-13/step1.jpg",
+                "/static/images/steps/2-13/step2.jpg",
+                "/static/images/steps/2-13/step3.jpg",
+                "/static/images/steps/2-13/step4.jpg",
+                "/static/images/steps/2-13/step5.jpg",
+                "/static/images/steps/2-13/step6.jpg",
+                "/static/images/steps/2-13/step7.jpg",
+                "/static/images/steps/2-13/step8.jpg",
+                "/static/images/steps/2-13/step9.jpg",
+                "/static/images/steps/2-13/step10.jpg",
+                "/static/images/steps/2-13/step11.jpg",
+                "/static/images/steps/2-13/step12.jpg",
+                "/static/images/steps/2-13/step13.jpg",
+                "/static/images/steps/2-13/step14.jpg"
             ],
             "2-5": [
                 "/static/images/steps/2-5/step1.jpg",
-                "/static/images/steps/2-5/step2.jpg"
+                "/static/images/steps/2-5/step2.jpg",
+                "/static/images/steps/2-5/step3.jpg",
+                "/static/images/steps/2-5/step4.jpg",
+                "/static/images/steps/2-5/step5.jpg",
+                "/static/images/steps/2-5/step6.jpg",
+                "/static/images/steps/2-5/step7.jpg",
+                "/static/images/steps/2-5/step8.jpg",
+                "/static/images/steps/2-5/step9.jpg",
+                "/static/images/steps/2-5/step10.jpg",
+                "/static/images/steps/2-5/step11.jpg",
+                "/static/images/steps/2-5/step12.jpg",
+                "/static/images/steps/2-5/step13.jpg",
+                "/static/images/steps/2-5/step14.jpg",
+                "/static/images/steps/2-5/step15.jpg",
+                "/static/images/steps/2-5/step16.jpg",
+                "/static/images/steps/2-5/step17.jpg",
+                "/static/images/steps/2-5/step18.jpg"
             ],
             "3-4": [
-                "/static/images/steps/3-4/step1.jpg",
-                "/static/images/steps/3-4/step2.jpg"
+                "/static/images/steps/3-4/step1.jpg"
             ],
             "3-5": [
                 "/static/images/steps/3-5/step1.jpg",
                 "/static/images/steps/3-5/step2.jpg",
-                "/static/images/steps/3-5/step3.jpg"
+                "/static/images/steps/3-5/step3.jpg",
+                "/static/images/steps/3-5/step4.jpg",
+                "/static/images/steps/3-5/step5.jpg",
+                "/static/images/steps/3-5/step6.jpg",
+                "/static/images/steps/3-5/step7.jpg",
+                "/static/images/steps/3-5/step8.jpg",
+                "/static/images/steps/3-5/step9.jpg",
+                "/static/images/steps/3-5/step10.jpg",
+                "/static/images/steps/3-5/step11.jpg",
+                "/static/images/steps/3-5/step12.jpg",
+                "/static/images/steps/3-5/step13.jpg",
+                "/static/images/steps/3-5/step14.jpg"
             ],
             "5-6": [
                 "/static/images/steps/5-6/step1.jpg",
-                "/static/images/steps/5-6/step2.jpg"
+                "/static/images/steps/5-6/step2.jpg",
+                "/static/images/steps/5-6/step3.jpg",
+                "/static/images/steps/5-6/step4.jpg",
+                "/static/images/steps/5-6/step5.jpg",
+                "/static/images/steps/5-6/step6.jpg",
+                "/static/images/steps/5-6/step7.jpg",
+                "/static/images/steps/5-6/step8.jpg",
+                "/static/images/steps/5-6/step9.jpg",
+                "/static/images/steps/5-6/step10.jpg"
             ],
             "6-7": [
-                "/static/images/steps/6-7/step1.jpg",
-                "/static/images/steps/6-7/step2.jpg"
+                "/static/images/steps/6-7/step1.jpg"
             ],
             "6-8": [
                 "/static/images/steps/6-8/step1.jpg",
-                "/static/images/steps/6-8/step2.jpg"
+                "/static/images/steps/6-8/step2.jpg",
+                "/static/images/steps/6-8/step3.jpg",
+                "/static/images/steps/6-8/step4.jpg"
+            ],
+            "5-8": [
+                "/static/images/steps/5-8/step1.jpg",
+                "/static/images/steps/5-8/step2.jpg",
+                "/static/images/steps/5-8/step3.jpg",
+                "/static/images/steps/5-8/step4.jpg",
+                "/static/images/steps/5-8/step5.jpg",
+                "/static/images/steps/5-8/step6.jpg",
+                "/static/images/steps/5-8/step7.jpg",
+                "/static/images/steps/5-8/step8.jpg",
+                "/static/images/steps/5-8/step9.jpg",
+                "/static/images/steps/5-8/step10.jpg",
+                "/static/images/steps/5-8/step11.jpg",
+                "/static/images/steps/5-8/step12.jpg",
+                "/static/images/steps/5-8/step13.jpg"
             ],
             "8-9": [
                 "/static/images/steps/8-9/step1.jpg",
                 "/static/images/steps/8-9/step2.jpg"
             ],
             "9-10": [
-                "/static/images/steps/9-10/step1.jpg",
-                "/static/images/steps/9-10/step2.jpg"
+                "/static/images/steps/9-10/step1.jpg"
             ],
             "9-11": [
                 "/static/images/steps/9-11/step1.jpg",
-                "/static/images/steps/9-11/step2.jpg"
+                "/static/images/steps/9-11/step2.jpg",
+                "/static/images/steps/9-11/step3.jpg",
+                "/static/images/steps/9-11/step4.jpg",
+                "/static/images/steps/9-11/step5.jpg",
+                "/static/images/steps/9-11/step6.jpg"
             ],
             "9-12": [
                 "/static/images/steps/9-12/step1.jpg",
-                "/static/images/steps/9-12/step2.jpg"
+                "/static/images/steps/9-12/step2.jpg",
+                "/static/images/steps/9-12/step3.jpg",
+                "/static/images/steps/9-12/step4.jpg"
             ],
             "10-11": [
                 "/static/images/steps/10-11/step1.jpg",
                 "/static/images/steps/10-11/step2.jpg",
                 "/static/images/steps/10-11/step3.jpg",
                 "/static/images/steps/10-11/step4.jpg",
-                "/static/images/steps/10-11/step5.jpg"
+                "/static/images/steps/10-11/step5.jpg",
+                "/static/images/steps/10-11/step6.jpg",
+                "/static/images/steps/10-11/step7.jpg"
             ],
             "10-12": [
                 "/static/images/steps/10-12/step1.jpg",
-                "/static/images/steps/10-12/step2.jpg"
+                "/static/images/steps/10-12/step2.jpg",
+                "/static/images/steps/10-12/step3.jpg",
+                "/static/images/steps/10-12/step4.jpg"
             ],
             "11-12": [
                 "/static/images/steps/11-12/step1.jpg",
-                "/static/images/steps/11-12/step2.jpg"
+                "/static/images/steps/11-12/step2.jpg",
+                "/static/images/steps/11-12/step3.jpg",
+                "/static/images/steps/11-12/step4.jpg",
+                "/static/images/steps/11-12/step5.jpg"
             ],
             "12-13": [
                 "/static/images/steps/12-13/step1.jpg",
@@ -843,76 +1119,188 @@
             ],
             "13-14": [
                 "/static/images/steps/13-14/step1.jpg",
-                "/static/images/steps/13-14/step2.jpg",
-                "/static/images/steps/13-14/step3.jpg",
-                "/static/images/steps/13-14/step4.jpg",
-                "/static/images/steps/13-14/step5.jpg"
+                "/static/images/steps/13-14/step2.jpg"
             ],
             
             // Reverse paths
             "2-1": [
+                "/static/images/steps/1-2/step13.jpg",
+                "/static/images/steps/1-2/step12.jpg",
+                "/static/images/steps/1-2/step11.jpg",
+                "/static/images/steps/1-2/step10.jpg",
+                "/static/images/steps/1-2/step9.jpg",
+                "/static/images/steps/1-2/step8.jpg",
+                "/static/images/steps/1-2/step7.jpg",
+                "/static/images/steps/1-2/step6.jpg",
+                "/static/images/steps/1-2/step5.jpg",
+                "/static/images/steps/1-2/step4.jpg",
+                "/static/images/steps/1-2/step3.jpg",
                 "/static/images/steps/1-2/step2.jpg",
                 "/static/images/steps/1-2/step1.jpg"
             ],
+            "14-2": [
+                "/static/images/steps/2-14/step12.jpg",
+                "/static/images/steps/2-14/step11.jpg",
+                "/static/images/steps/2-14/step10.jpg",
+                "/static/images/steps/2-14/step9.jpg",
+                "/static/images/steps/2-14/step8.jpg",
+                "/static/images/steps/2-14/step7.jpg",
+                "/static/images/steps/2-14/step6.jpg",
+                "/static/images/steps/2-14/step5.jpg",
+                "/static/images/steps/2-14/step4.jpg",
+                "/static/images/steps/2-14/step3.jpg",
+                "/static/images/steps/2-14/step2.jpg",
+                "/static/images/steps/2-14/step1.jpg"
+            ],
+            "13-2": [
+                "/static/images/steps/2-13/step14.jpg",
+                "/static/images/steps/2-13/step13.jpg",
+                "/static/images/steps/2-13/step12.jpg",
+                "/static/images/steps/2-13/step11.jpg",
+                "/static/images/steps/2-13/step10.jpg",
+                "/static/images/steps/2-13/step9.jpg",
+                "/static/images/steps/2-13/step8.jpg",
+                "/static/images/steps/2-13/step7.jpg",
+                "/static/images/steps/2-13/step6.jpg",
+                "/static/images/steps/2-13/step5.jpg",
+                "/static/images/steps/2-13/step4.jpg",
+                "/static/images/steps/2-13/step3.jpg",
+                "/static/images/steps/2-13/step2.jpg",
+                "/static/images/steps/2-13/step1.jpg"
+            ],
             "13-1": [
+                "/static/images/steps/1-13/step8.jpg",
+                "/static/images/steps/1-13/step7.jpg",
+                "/static/images/steps/1-13/step6.jpg",
+                "/static/images/steps/1-13/step5.jpg",
                 "/static/images/steps/1-13/step4.jpg",
                 "/static/images/steps/1-13/step3.jpg",
                 "/static/images/steps/1-13/step2.jpg",
                 "/static/images/steps/1-13/step1.jpg"
             ],
             "14-1": [
+                "/static/images/steps/1-14/step6.jpg",
+                "/static/images/steps/1-14/step5.jpg",
+                "/static/images/steps/1-14/step4.jpg",
                 "/static/images/steps/1-14/step3.jpg",
                 "/static/images/steps/1-14/step2.jpg",
                 "/static/images/steps/1-14/step1.jpg"
             ],
             "3-2": [
+                "/static/images/steps/2-3/step14.jpg",
+                "/static/images/steps/2-3/step13.jpg",
+                "/static/images/steps/2-3/step12.jpg",
+                "/static/images/steps/2-3/step11.jpg",
+                "/static/images/steps/2-3/step10.jpg",
+                "/static/images/steps/2-3/step9.jpg",
+                "/static/images/steps/2-3/step8.jpg",
+                "/static/images/steps/2-3/step7.jpg",
+                "/static/images/steps/2-3/step6.jpg",
+                "/static/images/steps/2-3/step5.jpg",
                 "/static/images/steps/2-3/step4.jpg",
                 "/static/images/steps/2-3/step3.jpg",
                 "/static/images/steps/2-3/step2.jpg",
                 "/static/images/steps/2-3/step1.jpg"
             ],
             "5-2": [
+                "/static/images/steps/2-5/step18.jpg",
+                "/static/images/steps/2-5/step17.jpg",
+                "/static/images/steps/2-5/step16.jpg",
+                "/static/images/steps/2-5/step15.jpg",
+                "/static/images/steps/2-5/step14.jpg",
+                "/static/images/steps/2-5/step13.jpg",
+                "/static/images/steps/2-5/step12.jpg",
+                "/static/images/steps/2-5/step11.jpg",
+                "/static/images/steps/2-5/step10.jpg",
+                "/static/images/steps/2-5/step9.jpg",
+                "/static/images/steps/2-5/step8.jpg",
+                "/static/images/steps/2-5/step7.jpg",
+                "/static/images/steps/2-5/step6.jpg",
+                "/static/images/steps/2-5/step5.jpg",
+                "/static/images/steps/2-5/step4.jpg",
+                "/static/images/steps/2-5/step3.jpg",
                 "/static/images/steps/2-5/step2.jpg",
                 "/static/images/steps/2-5/step1.jpg"
             ],
             "4-3": [
-                "/static/images/steps/3-4/step2.jpg",
                 "/static/images/steps/3-4/step1.jpg"
             ],
             "5-3": [
+                "/static/images/steps/3-5/step14.jpg",
+                "/static/images/steps/3-5/step13.jpg",
+                "/static/images/steps/3-5/step12.jpg",
+                "/static/images/steps/3-5/step11.jpg",
+                "/static/images/steps/3-5/step10.jpg",
+                "/static/images/steps/3-5/step9.jpg",
+                "/static/images/steps/3-5/step8.jpg",
+                "/static/images/steps/3-5/step7.jpg",
+                "/static/images/steps/3-5/step6.jpg",
+                "/static/images/steps/3-5/step5.jpg",
+                "/static/images/steps/3-5/step4.jpg",
                 "/static/images/steps/3-5/step3.jpg",
                 "/static/images/steps/3-5/step2.jpg",
                 "/static/images/steps/3-5/step1.jpg"
             ],
             "6-5": [
+                "/static/images/steps/5-6/step10.jpg",
+                "/static/images/steps/5-6/step9.jpg",
+                "/static/images/steps/5-6/step8.jpg",
+                "/static/images/steps/5-6/step7.jpg",
+                "/static/images/steps/5-6/step6.jpg",
+                "/static/images/steps/5-6/step5.jpg",
+                "/static/images/steps/5-6/step4.jpg",
+                "/static/images/steps/5-6/step3.jpg",
                 "/static/images/steps/5-6/step2.jpg",
                 "/static/images/steps/5-6/step1.jpg"
             ],
             "7-6": [
-                "/static/images/steps/6-7/step2.jpg",
                 "/static/images/steps/6-7/step1.jpg"
             ],
             "8-6": [
+                "/static/images/steps/6-8/step4.jpg",
+                "/static/images/steps/6-8/step3.jpg",
                 "/static/images/steps/6-8/step2.jpg",
                 "/static/images/steps/6-8/step1.jpg"
+            ],
+            "8-5": [
+                "/static/images/steps/5-8/step13.jpg",
+                "/static/images/steps/5-8/step12.jpg",
+                "/static/images/steps/5-8/step11.jpg",
+                "/static/images/steps/5-8/step10.jpg",
+                "/static/images/steps/5-8/step9.jpg",
+                "/static/images/steps/5-8/step8.jpg",
+                "/static/images/steps/5-8/step7.jpg",
+                "/static/images/steps/5-8/step6.jpg",
+                "/static/images/steps/5-8/step5.jpg",
+                "/static/images/steps/5-8/step4.jpg",
+                "/static/images/steps/5-8/step3.jpg",
+                "/static/images/steps/5-8/step2.jpg",
+                "/static/images/steps/5-8/step1.jpg"
             ],
             "9-8": [
                 "/static/images/steps/8-9/step2.jpg",
                 "/static/images/steps/8-9/step1.jpg"
             ],
             "10-9": [
-                "/static/images/steps/9-10/step2.jpg",
                 "/static/images/steps/9-10/step1.jpg"
             ],
             "11-9": [
+                "/static/images/steps/9-11/step6.jpg",
+                "/static/images/steps/9-11/step5.jpg",
+                "/static/images/steps/9-11/step4.jpg",
+                "/static/images/steps/9-11/step3.jpg",
                 "/static/images/steps/9-11/step2.jpg",
                 "/static/images/steps/9-11/step1.jpg"
             ],
             "12-9": [
+                "/static/images/steps/9-12/step4.jpg",
+                "/static/images/steps/9-12/step3.jpg",
                 "/static/images/steps/9-12/step2.jpg",
                 "/static/images/steps/9-12/step1.jpg"
             ],
             "11-10": [
+                "/static/images/steps/10-11/step7.jpg",
+                "/static/images/steps/10-11/step6.jpg",
                 "/static/images/steps/10-11/step5.jpg",
                 "/static/images/steps/10-11/step4.jpg",
                 "/static/images/steps/10-11/step3.jpg",
@@ -920,10 +1308,15 @@
                 "/static/images/steps/10-11/step1.jpg"
             ],
             "12-10": [
+                "/static/images/steps/10-12/step4.jpg",
+                "/static/images/steps/10-12/step3.jpg",
                 "/static/images/steps/10-12/step2.jpg",
                 "/static/images/steps/10-12/step1.jpg"
             ],
             "12-11": [
+                "/static/images/steps/11-12/step5.jpg",
+                "/static/images/steps/11-12/step4.jpg",
+                "/static/images/steps/11-12/step3.jpg",
                 "/static/images/steps/11-12/step2.jpg",
                 "/static/images/steps/11-12/step1.jpg"
             ],
@@ -932,9 +1325,6 @@
                 "/static/images/steps/12-13/step1.jpg"
             ],
             "14-13": [
-                "/static/images/steps/13-14/step5.jpg",
-                "/static/images/steps/13-14/step4.jpg",
-                "/static/images/steps/13-14/step3.jpg",
                 "/static/images/steps/13-14/step2.jpg",
                 "/static/images/steps/13-14/step1.jpg"
             ]
@@ -949,9 +1339,10 @@
             "2-5": "Continue forward from Admin Block towards ISE Block",
             "3-4": "Turn left from EC Block towards Girls Hostel",
             "3-5": "Continue straight from EC Block towards ISE Block",
-            "5-6": "Walk from ISE Block towards AIML Block",
-            "6-7": "Turn right from AIML Block towards Architecture Block",
-            "6-8": "Continue forward from AIML Block towards Library",
+            "5-6": "Walk from ISE Block towards Architecture Block",
+            "5-8": "Take the path from ISE Block towards Library",
+            "6-7": "Turn right from Architecture Block towards AIML Block",
+            "6-8": "Continue forward from Architecture Block towards Library",
             "8-9": "Proceed from Library towards Food Court",
             "9-10": "Walk straight from Food Court towards Auditorium",
             "9-11": "Turn left from Food Court towards Temple",
@@ -970,9 +1361,10 @@
             "5-2": "Return to Admin Block from ISE Block",
             "4-3": "Go back to EC Block from Girls Hostel",
             "5-3": "Return to EC Block from ISE Block",
-            "6-5": "Go back to ISE Block from AIML Block",
-            "7-6": "Return to AIML Block from Architecture Block",
-            "8-6": "Go back to AIML Block from Library",
+            "6-5": "Go back to ISE Block from Architecture Block",
+            "8-5": "Return to ISE Block from Library",
+            "7-6": "Return to Architecture Block from AIML Block",
+            "8-6": "Go back to Architecture Block from Library",
             "9-8": "Return to Library from Food Court",
             "10-9": "Go back to Food Court from Auditorium",
             "11-9": "Return to Food Court from Temple",
@@ -984,15 +1376,437 @@
             "14-13": "Go back to Mech Block from Basketball Court"
         };
 
+        // Voice instructions for each step - FIXED VERSION
+        // Now step instructions start from index 0 and match the actual step images
+        const voiceInstructions = {
+            "1-2": [
+                "This is step 1, Go straight",
+                "This is step 2, Go straight",
+                "This is step 3, Go straight",
+                "This is step 4, Go right",
+                "This is step 5, Go straight",
+                "This is step 6, Go straight",
+                "This is step 7, Go straight",
+                "This is step 8, Go straight",
+                "This is step 9, Go straight",
+                "This is step 10, Go straight",
+                "This is step 11, Go straight",
+                "This is step 12, Go straight",
+                "This is step 13, Go straight"
+            ],
+            "2-1": [
+                "This is step 1, Go right",
+                "This is step 2, Go straight",
+                "This is step 3, Go straight",
+                "This is step 4, Go straight",
+                "This is step 5, Go straight",
+                "This is step 6, Go straight",
+                "This is step 7, Go straight",
+                "This is step 8, Go straight",
+                "This is step 9, Go straight",
+                "This is step 10, Go left",
+                "This is step 11, Go straight",
+                "This is step 12, Go straight",
+                "This is step 13, Go straight"
+            ],
+            "1-13": [
+                "This is step 1, Go straight",
+                "This is step 2, Go straight",
+                "This is step 3, Go straight",
+                "This is step 4, Go straight",
+                "This is step 5, Go straight",
+                "This is step 6, Go straight",
+                "This is step 7, Go straight",
+                "This is step 8, Go straight"
+            ],
+            "13-1": [
+                "This is step 1, Go right",
+                "This is step 2, Go straight",
+                "This is step 3, Go straight",
+                "This is step 4, Go straight",
+                "This is step 5, Go straight",
+                "This is step 6, Go straight",
+                "This is step 7, Go straight",
+                "This is step 8, Go straight"
+            ],
+            "1-14": [
+                "This is step 1, Go straight",
+                "This is step 2, Go straight",
+                "This is step 3, Go straight",
+                "This is step 4, Go straight",
+                "This is step 5, Go straight",
+                "This is step 6, Go left"
+            ],
+            "14-1": [
+                "This is step 1, Go left",
+                "This is step 2, Go right",
+                "This is step 3, Go straight",
+                "This is step 4, Go straight",
+                "This is step 5, Go straight",
+                "This is step 6, Go straight",
+                "This is step 7, Go straight"
+            ],
+            "2-3": [
+                "This is step 1, Go left",
+                "This is step 2, Go straight",
+                "This is step 3, Go straight",
+                "This is step 4, Go straight",
+                "This is step 5, Go straight",
+                "This is step 6, Go straight",
+                "This is step 7, Go straight",
+                "This is step 8, Go straight",
+                "This is step 9, Go straight",
+                "This is step 10, Go straight",
+                "This is step 11, Go straight",
+                "This is step 12, Go straight",
+                "This is step 13, Go straight",
+                "This is step 14, Go straight"
+            ],
+            "3-2": [
+                "This is step 1, Go right",
+                "This is step 2, Go straight",
+                "This is step 3, Go straight",
+                "This is step 4, Go straight",
+                "This is step 5, Go straight",
+                "This is step 6, Go straight",
+                "This is step 7, Go straight",
+                "This is step 8, Go straight",
+                "This is step 9, Go straight",
+                "This is step 10, Go straight",
+                "This is step 11, Go straight",
+                "This is step 12, Go straight",
+                "This is step 13, Go straight",
+                "This is step 14, Go right"
+            ],
+            "2-5": [
+                "This is step 1, Go left",
+                "This is step 2, Go straight",
+                "This is step 3, Go straight",
+                "This is step 4, Go straight",
+                "This is step 5, Go straight",
+                "This is step 6, Go straight",
+                "This is step 7, Go straight",
+                "This is step 8, Go straight",
+                "This is step 9, Go left",
+                "This is step 10, Go straight",
+                "This is step 11, Go straight",
+                "This is step 12, Go straight",
+                "This is step 13, Go straight",
+                "This is step 14, Go straight",
+                "This is step 15, Go straight",
+                "This is step 16, Go straight",
+                "This is step 17, Go straight",
+                "This is step 18, Go straight"
+            ],
+            "5-2": [
+                "This is step 1, Go left",
+                "This is step 2, Go straight",
+                "This is step 3, Go straight",
+                "This is step 4, Go straight",
+                "This is step 5, Go straight",
+                "This is step 6, Go straight",
+                "This is step 7, Go straight",
+                "This is step 8, Go straight",
+                "This is step 9, Go right",
+                "This is step 10, Go straight",
+                "This is step 11, Go straight",
+                "This is step 12, Go straight",
+                "This is step 13, Go straight",
+                "This is step 14, Go straight",
+                "This is step 15, Go straight",
+                "This is step 16, Go right",
+                "This is step 17, Go straight"
+            ],
+            "2-13": [
+                "This is step 1, Go right",
+                "This is step 2, Go straight",
+                "This is step 3, Go straight",
+                "This is step 4, Go straight",
+                "This is step 5, Go straight",
+                "This is step 6, Go straight",
+                "This is step 7, Go straight",
+                "This is step 8, Go straight",
+                "This is step 9, Go straight",
+                "This is step 10, Go right",
+                "This is step 11, Go straight",
+                "This is step 12, Go straight",
+                "This is step 13, Go straight",
+                "This is step 14, Go straight"
+            ],
+            "13-2": [
+                "This is step 1, Go right",
+                "This is step 2, Go straight",
+                "This is step 3, Go straight",
+                "This is step 4, Go straight",
+                "This is step 5, Go left",
+                "This is step 6, Go left",
+                "This is step 7, Go straight",
+                "This is step 8, Go straight",
+                "This is step 9, Go straight",
+                "This is step 10, Go straight",
+                "This is step 11, Go straight",
+                "This is step 12, Go straight",
+                "This is step 13, Go straight",
+                "This is step 14, Go straight"
+            ],
+            "2-14": [
+                "This is step 1, Go right",
+                "This is step 2, Go straight",
+                "This is step 3, Go straight",
+                "This is step 4, Go straight",
+                "This is step 5, Go straight",
+                "This is step 6, Go straight",
+                "This is step 7, Go straight",
+                "This is step 8, Go straight",
+                "This is step 9, Go straight",
+                "This is step 10, Go right",
+                "This is step 11, Go straight",
+                "This is step 12, Go left"
+            ],
+            "14-2": [
+                "This is step 1, Go left",
+                "This is step 2, Go right",
+                "This is step 3, Go straight",
+                "This is step 4, Go left",
+                "This is step 5, Go straight",
+                "This is step 6, Go straight",
+                "This is step 7, Go straight",
+                "This is step 8, Go straight",
+                "This is step 9, Go straight",
+                "This is step 10, Go straight",
+                "This is step 11, Go straight"
+            ],
+            "3-4": [
+                "This is step 1, Go left"
+            ],
+            "4-3": [
+                "This is step 1, Go straight"
+            ],
+            "3-5": [
+                "This is step 1, Go right",
+                "This is step 2, Go straight",
+                "This is step 3, Go straight",
+                "This is step 4, Go straight",
+                "This is step 5, Go straight",
+                "This is step 6, Go right",
+                "This is step 7, Go straight",
+                "This is step 8, Go straight",
+                "This is step 9, Go straight",
+                "This is step 10, Go straight",
+                "This is step 11, Go straight",
+                "This is step 12, Go straight",
+                "This is step 13, Go straight",
+                "This is step 14, Go straight"
+            ],
+            "5-3": [
+                "This is step 1, Go left",
+                "This is step 2, Go straight",
+                "This is step 3, Go straight",
+                "This is step 4, Go straight",
+                "This is step 5, Go straight",
+                "This is step 6, Go straight",
+                "This is step 7, Go straight",
+                "This is step 8, Go straight",
+                "This is step 9, Go left",
+                "This is step 10, Go straight",
+                "This is step 11, Go straight",
+                "This is step 12, Go straight",
+                "This is step 13, Go straight",
+                "This is step 14, Go straight"
+            ],
+            "5-6": [
+                "This is step 1, Go right",
+                "This is step 2, Go right",
+                "This is step 3, Go straight",
+                "This is step 4, Go straight",
+                "This is step 5, Go left",
+                "This is step 6, Go straight",
+                "This is step 7, Go straight",
+                "This is step 8, Go left",
+                "This is step 9, Go straight",
+                "This is step 10, Go left"
+            ],
+            "6-5": [
+                "This is step 1, Go right",
+                "This is step 2, Go right",
+                "This is step 3, Go straight",
+                "This is step 4, Go right",
+                "This is step 5, Go straight",
+                "This is step 6, Go straight",
+                "This is step 7, Go right",
+                "This is step 8, Go straight",
+                "This is step 9, Go straight",
+                "This is step 10, Go left"
+            ],
+            "5-8": [
+                "This is step 1, Go right",
+                "This is step 2, Go right",
+                "This is step 3, Go straight",
+                "This is step 4, Go straight",
+                "This is step 5, Go left",
+                "This is step 6, Go straight",
+                "This is step 7, Go straight",
+                "This is step 8, Go left",
+                "This is step 9, Go straight",
+                "This is step 10, Go right",
+                "This is step 11, Go straight",
+                "This is step 12, Go left",
+                "This is step 13, Go straight"
+            ],
+            "8-5": [
+                "This is step 1, Go left",
+                "This is step 2, Go straight",
+                "This is step 3, Go right",
+                "This is step 4, Go straight",
+                "This is step 5, Go left",
+                "This is step 6, Go straight",
+                "This is step 7, Go right",
+                "This is step 8, Go straight",
+                "This is step 9, Go straight",
+                "This is step 10, Go right",
+                "This is step 11, Go straight",
+                "This is step 12, Go straight",
+                "This is step 13, Go left"
+            ],
+            "6-7": [
+                "This is step 1, Go left"
+            ],
+            "7-6": [
+                "This is step 1, Go right"
+            ],
+            "6-8": [
+                "This is step 1, Go right",
+                "This is step 2, Go straight",
+                "This is step 3, Go straight",
+                "This is step 4, Go left"
+            ],
+            "8-6": [
+                "This is step 1, Go left",
+                "This is step 2, Go straight",
+                "This is step 3, Go right",
+                "This is step 4, Go straight"
+            ],
+            "8-9": [
+                "This is step 1, Go right",
+                "This is step 2, Go straight"
+            ],
+            "9-8": [
+                "This is step 1, Go left",
+                "This is step 2, Go straight"
+            ],
+            "9-10": [
+                "This is step 1, Go right",
+                "This is step 2, Go right"
+            ],
+            "10-9": [
+                "This is step 1, Go left",
+                "This is step 2, Go left"
+            ],
+            "9-11": [
+                "This is step 1, Go right",
+                "This is step 2, Go straight",
+                "This is step 3, Go straight",
+                "This is step 4, Go right",
+                "This is step 5, Go straight",
+                "This is step 6, Go straight",
+                "This is step 7, Go straight"
+            ],
+            "11-9": [
+                "This is step 1, Go left",
+                "This is step 2, Go straight",
+                "This is step 3, Go straight",
+                "This is step 4, Go straight",
+                "This is step 5, Go left",
+                "This is step 6, Go straight",
+                "This is step 7, Go straight"
+            ],
+            "9-12": [
+                "This is step 1, Go right",
+                "This is step 2, Go straight",
+                "This is step 3, Go straight",
+                "This is step 4, Go left"
+            ],
+            "12-9": [
+                "This is step 1, Go left",
+                "This is step 2, Go straight",
+                "This is step 3, Go right",
+                "This is step 4, Go straight"
+            ],
+            "10-11": [
+                "This is step 1, Go left",
+                "This is step 2, Go right",
+                "This is step 3, Go straight",
+                "This is step 4, Go right",
+                "This is step 5, Go straight",
+                "This is step 6, Go straight",
+                "This is step 7, Go straight"
+            ],
+            "11-10": [
+                "This is step 1, Go left",
+                "This is step 2, Go straight",
+                "This is step 3, Go straight",
+                "This is step 4, Go straight",
+                "This is step 5, Go left",
+                "This is step 6, Go straight",
+                "This is step 7, Go left"
+            ],
+            "10-12": [
+                "This is step 1, Go left",
+                "This is step 2, Go right",
+                "This is step 3, Go straight",
+                "This is step 4, Go left"
+            ],
+            "12-10": [
+                "This is step 1, Go left",
+                "This is step 2, Go straight",
+                "This is step 3, Go right",
+                "This is step 4, Go straight"
+            ],
+            "11-12": [
+                "This is step 1, Go left",
+                "This is step 2, Go straight",
+                "This is step 3, Go straight",
+                "This is step 4, Go straight",
+                "This is step 5, Go straight",
+                "This is step 6, Go straight"
+            ],
+            "12-11": [
+                "This is step 1, Go left",
+                "This is step 2, Go straight",
+                "This is step 3, Go straight",
+                "This is step 4, Go straight",
+                "This is step 5, Go straight",
+                "This is step 6, Go straight"
+            ],
+            "12-13": [
+                "This is step 1, Go right",
+                "This is step 2, Go straight"
+            ],
+            "13-12": [
+                "This is step 1, Go left",
+                "This is step 2, Go straight"
+            ],
+            "13-14": [
+                "This is step 1, Go right",
+                "This is step 2, Go straight",
+                "This is step 3, Go right"
+            ],
+            "14-13": [
+                "This is step 1, Go left",
+                "This is step 2, Go left",
+                "This is step 3, Go straight"
+            ]
+        };
+
         // Location descriptions
         const locationDescriptions = {
             'College Gate': 'the main entrance of the college campus with security checkpost',
             'Admin Block': 'administrative building with principal office and administrative departments',
             'EC Block': 'Electronics and Communication department with labs and classrooms',
             'Girls Hostel': 'residential accommodation for female students',
-            'ISE Block': 'Information Science and Engineering department with computer labs and faculty offices',
-            'AIML Block': 'Artificial Intelligence and Machine Learning department with AI research labs',
+            'ISE Block And CSE Block': 'Information Science and Engineering & Computer Science department with computer labs and faculty offices',
             'Architecture Block': 'Architecture department with design studios and workshops',
+            'AIML Block': 'Artificial Intelligence and Machine Learning department with AI research labs',
             'Library': 'the central library with extensive collection of books and digital resources',
             'Food Court': 'campus dining area with multiple food options',
             'Auditorium': 'the main event hall for seminars, conferences and cultural events',
@@ -1008,9 +1822,9 @@
             'Admin Block': ['Principal Office', 'Accounts Department', 'Examination Cell', 'Student Affairs'],
             'EC Block': ['Electronics Lab', 'Communication Lab', 'Faculty Offices', 'Project Room'],
             'Girls Hostel': ['Residential Rooms', 'Dining Hall', 'Common Room', 'Study Area'],
-            'ISE Block': ['Computer Labs', 'Server Room', 'Faculty Cabin', 'Seminar Hall'],
-            'AIML Block': ['AI Research Lab', 'Data Science Center', 'Robotics Lab', 'Conference Room'],
+            'ISE Block And CSE Block': ['Computer Labs', 'Server Room', 'Faculty Cabin', 'Seminar Hall', 'Programming Lab'],
             'Architecture Block': ['Design Studio', 'Model Workshop', 'Material Library', 'Exhibition Space'],
+            'AIML Block': ['AI Research Lab', 'Data Science Center', 'Robotics Lab', 'Conference Room'],
             'Library': ['Reading Hall', 'Digital Section', 'Group Study Rooms', 'Computer Lab'],
             'Food Court': ['Multiple Counters', 'Beverage Station', 'Seating Area', 'Snack Bar'],
             'Auditorium': ['Main Hall', 'Stage', 'Green Rooms', 'Audio-Visual Room'],
@@ -1022,27 +1836,57 @@
 
         // Navigation state
         let currentRoute = [];
-        let allNavigationImages = []; // Combined: location + steps + location + steps...
+        let allNavigationImages = [];
         let currentStepIndex = 0;
         let viewer = null;
         let isExploreMode = false;
         let currentExploreLocation = null;
         let destinationId = null;
         let hasReachedDestination = false;
+        let voiceAssistant = null;
 
-        // Dijkstra's algorithm
-        function dijkstra(start, end) {
+        // Initialize Voice Assistant
+        function initVoiceAssistant() {
+            voiceAssistant = new VoiceAssistant();
+            
+            // Set up voice control buttons
+            document.getElementById('voiceToggle').addEventListener('click', function() {
+                const isEnabled = voiceAssistant.toggle();
+                this.classList.toggle('active', isEnabled);
+                this.title = isEnabled ? 'Voice Assistant Enabled' : 'Voice Assistant Disabled';
+                
+                if (isEnabled) {
+                    voiceAssistant.speak("Voice assistant enabled");
+                }
+            });
+            
+            document.getElementById('voiceMute').addEventListener('click', function() {
+                const isMuted = voiceAssistant.toggleMute();
+                this.classList.toggle('muted', isMuted);
+                this.title = isMuted ? 'Voice Unmute' : 'Voice Mute';
+            });
+            
+            document.getElementById('voiceRepeat').addEventListener('click', function() {
+                voiceAssistant.repeat();
+            });
+        }
+
+        // Enhanced Dijkstra's algorithm that considers total navigation images (locations + steps)
+        function dijkstraWithNavigationCost(start, end) {
             const distances = {};
             const previous = {};
             const unvisited = new Set();
+            const pathCosts = {};
 
             campusLocations.forEach(loc => {
                 distances[loc.id] = Infinity;
                 previous[loc.id] = null;
+                pathCosts[loc.id] = 0;
                 unvisited.add(loc.id);
             });
 
             distances[start] = 0;
+            pathCosts[start] = 1; // Starting location image
 
             while (unvisited.size > 0) {
                 let current = null;
@@ -1062,9 +1906,14 @@
                 if (graph[current]) {
                     Object.keys(graph[current]).forEach(neighbor => {
                         const neighborId = parseInt(neighbor);
-                        const alt = distances[current] + graph[current][neighbor];
-                        if (alt < distances[neighborId]) {
-                            distances[neighborId] = alt;
+                        const stepCount = graph[current][neighbor];
+                        
+                        // Calculate total navigation cost: current path cost + steps + destination location
+                        const navigationCost = pathCosts[current] + stepCount + 1;
+                        
+                        if (navigationCost < pathCosts[neighborId] || distances[neighborId] === Infinity) {
+                            distances[neighborId] = distances[current] + stepCount;
+                            pathCosts[neighborId] = navigationCost;
                             previous[neighborId] = current;
                         }
                     });
@@ -1097,7 +1946,8 @@
                     type: 'location',
                     locationId: path[0],
                     locationName: getLocationName(path[0]),
-                    description: `Starting point: ${getLocationName(path[0])}`
+                    description: `Starting point: ${getLocationName(path[0])}`,
+                    isStartingLocation: true
                 });
             }
             
@@ -1122,7 +1972,8 @@
                             edgeKey: edgeKey,
                             direction: directionInstructions[edgeKey] || "Continue forward",
                             stepInEdge: idx + 1,
-                            totalInEdge: edgeImages[edgeKey].length
+                            totalInEdge: edgeImages[edgeKey].length,
+                            voiceInstruction: voiceInstructions[edgeKey] ? voiceInstructions[edgeKey][idx] : null
                         });
                     });
                 }
@@ -1185,7 +2036,10 @@
             const exploreBtn = document.getElementById('exploreBtn');
             exploreBtn.disabled = false;
             exploreBtn.classList.add('unlocked');
-            exploreBtn.innerHTML = '🔓 Explore Mode (3 Views) - UNLOCKED!';
+            exploreBtn.innerHTML = '🔓 Explore Mode - UNLOCKED!';
+
+            // Voice announcement for destination reached
+            voiceAssistant.speak(`Congratulations! You have reached your destination: ${destName}. Explore mode is now unlocked.`);
 
             console.log('🎉 Destination reached!', destName);
         }
@@ -1198,24 +2052,29 @@
 
             // Update based on image type
             if (current.type === 'location') {
-                // Location node
                 document.getElementById('currentLocationName').textContent = 
                     `📍 ${current.locationName}`;
                 document.getElementById('directionText').textContent = current.description;
                 document.getElementById('imageType').textContent = '🏢 Location Node';
                 
-                // Show location badge
                 document.getElementById('locationBadgeContainer').innerHTML = 
                     `<span class="location-badge">📍 AT LOCATION</span>`;
                 
-                // Update mode indicator
                 const modeIndicator = document.getElementById('modeIndicator');
                 modeIndicator.textContent = `📍 ${current.locationName}`;
                 modeIndicator.classList.add('location-node');
                 
                 updateLocationCard(current.locationName);
+                
+                // Voice announcement for location
+                if (currentStepIndex === 0) {
+                    voiceAssistant.speak(`Now you are at the ${current.locationName}. ${locationDescriptions[current.locationName] || ''}`);
+                } else if (currentStepIndex === allNavigationImages.length - 1) {
+                    voiceAssistant.speak(`You have arrived at ${current.locationName}. ${locationDescriptions[current.locationName] || ''}`);
+                } else {
+                    voiceAssistant.speak(`Now at ${current.locationName}. ${locationDescriptions[current.locationName] || ''}`);
+                }
             } else {
-                // Step image
                 document.getElementById('currentLocationName').textContent = 
                     `${current.fromName} → ${current.toName}`;
                 document.getElementById('directionText').textContent = current.direction;
@@ -1229,6 +2088,13 @@
                 modeIndicator.classList.remove('location-node');
                 
                 updateLocationCard(current.fromName);
+                
+                // Voice announcement for step - FIXED: Now uses correct step number from index 0
+                if (current.voiceInstruction) {
+                    voiceAssistant.speak(current.voiceInstruction);
+                } else {
+                    voiceAssistant.speak(`Step ${current.stepInEdge} of ${current.totalInEdge}. ${current.direction}`);
+                }
             }
 
             document.getElementById('currentStep').textContent = 
@@ -1259,7 +2125,6 @@
             const current = allNavigationImages[currentStepIndex];
             const routePathItems = document.querySelectorAll('.route-path li');
 
-            // Determine current location ID
             let currentLocationId = null;
             if (current.type === 'location') {
                 currentLocationId = current.locationId;
@@ -1305,10 +2170,21 @@
             const routeInfo = document.getElementById('routeInfo');
             routeInfo.style.display = 'block';
             
-            const totalDistance = path.length - 1;
-            document.getElementById('totalLocations').textContent = path.length;
-            document.getElementById('totalSteps').textContent = allNavigationImages.length;
+            // CORRECT CALCULATION: Count ALL images EXCEPT starting location
+            const totalNavigationImages = allNavigationImages.length;
+            
+            // Exclude starting location from distance calculation
+            const totalStepsForDistance = totalNavigationImages - 1;
+            
+            const totalDistance = totalStepsForDistance * 10; // Each image = 10 meters
+            
+            // Calculate estimated time (assuming 1.4 m/s walking speed)
+            const estimatedTime = Math.round(totalDistance / 1.4 / 60);
+            
+            document.getElementById('pathLocations').textContent = path.length;
+            document.getElementById('totalSteps').textContent = totalStepsForDistance;
             document.getElementById('totalDistance').textContent = totalDistance;
+            document.getElementById('estimatedTime').textContent = estimatedTime;
             
             const routePath = document.getElementById('routePath');
             routePath.innerHTML = '';
@@ -1334,12 +2210,14 @@
                 
                 routePath.appendChild(li);
             });
+
+            // Log the calculation for verification
+            console.log(`Route Calculation: ${path.length} path locations, ${totalStepsForDistance} total steps for distance, ${totalDistance}m distance`);
         }
 
         function jumpToLocation(locationId) {
             if (!allNavigationImages.length) return;
 
-            // Find the first occurrence of this location
             const imageIndex = allNavigationImages.findIndex(img => 
                 img.type === 'location' && img.locationId === locationId
             );
@@ -1389,6 +2267,7 @@
                     document.querySelectorAll('.explore-thumb').forEach(t => t.classList.remove('active'));
                     thumb.classList.add('active');
                     initViewer(imgUrl);
+                    voiceAssistant.speak(`View ${idx + 1} of ${location.name}`);
                 });
                 
                 thumbnailsContainer.appendChild(thumb);
@@ -1396,12 +2275,16 @@
 
             initViewer(images[0]);
             updateLocationCard(location.name);
+            
+            // Voice announcement for explore mode
+            voiceAssistant.speak(`Now exploring ${location.name}. ${locationDescriptions[location.name] || ''} Click on thumbnails to view different perspectives.`);
         }
 
         function deactivateExploreMode() {
             isExploreMode = false;
             document.getElementById('exploreOverlay').style.display = 'none';
             document.getElementById('modeIndicator').style.display = 'none';
+            voiceAssistant.speak("Exiting explore mode");
         }
 
         function initializeDropdowns() {
@@ -1446,14 +2329,14 @@
             exploreBtn.classList.remove('unlocked');
             exploreBtn.innerHTML = '🔒 Explore Mode (Reach Destination)';
 
-            currentRoute = dijkstra(sourceId, destId);
+            // Use enhanced Dijkstra that considers navigation cost
+            currentRoute = dijkstraWithNavigationCost(sourceId, destId);
             
             if (currentRoute.length === 0) {
                 alert('No route found between selected locations');
                 return;
             }
 
-            // Collect complete sequence with locations integrated
             allNavigationImages = collectCompleteNavigationSequence(currentRoute);
             currentStepIndex = 0;
 
@@ -1469,9 +2352,15 @@
             displayRouteInfo(currentRoute);
             updateNavigationUI();
 
-            console.log('Complete sequence:', allNavigationImages.map((img, idx) => 
-                `${idx + 1}. ${img.type === 'location' ? `📍 ${img.locationName}` : `🚶 Step ${img.stepInEdge}`}`
-            ).join('\n'));
+            // Voice announcement for route start
+            const sourceName = getLocationName(sourceId);
+            const destName = getLocationName(destId);
+            voiceAssistant.speak(`Navigation started from ${sourceName} to ${destName}. Route has ${allNavigationImages.length - 1} steps. Estimated time: ${Math.round((allNavigationImages.length - 1) * 10 / 1.4 / 60)} minutes.`);
+
+            // Log path details
+            console.log('Selected Path:', currentRoute.map(id => getLocationName(id)).join(' → '));
+            console.log('Total Navigation Images:', allNavigationImages.length);
+            console.log('Total Steps for Distance:', allNavigationImages.length - 1);
         });
 
         document.getElementById('exploreBtn').addEventListener('click', () => {
@@ -1538,6 +2427,7 @@
                 alert('Thank you for your feedback!');
                 document.getElementById('feedbackComments').value = '';
                 document.querySelectorAll('.rating-stars .star').forEach(s => s.classList.remove('active'));
+                voiceAssistant.speak("Thank you for your feedback!");
             })
             .catch(error => {
                 console.error('Error:', error);
@@ -1559,8 +2449,77 @@
 
         window.addEventListener('load', () => {
             initializeDropdowns();
-            console.log('Campus Navigator - Virtual Tour initialized');
+            initVoiceAssistant();
+            console.log('Campus Navigator - Virtual Tour with Voice Assistant initialized');
+            voiceAssistant.speak("Welcome to Campus 360 Navigator. Select your starting point and destination to begin your virtual tour.");
         });
     </script>
+    <script>
+// Auto-refresh data from database
+function loadTourData() {
+    // Load locations
+    fetch('/api/locations')
+        .then(response => response.json())
+        .then(locations => {
+            // Update location dropdowns
+            updateLocationDropdowns(locations);
+        });
+    
+    // Load steps
+    fetch('/api/steps')
+        .then(response => response.json())
+        .then(steps => {
+            // Steps will be used during navigation
+            window.tourSteps = steps;
+        });
+    
+    // Load explore images
+    fetch('/api/explore-images')
+        .then(response => response.json())
+        .then(images => {
+            // Explore images will be displayed
+            window.exploreImages = images;
+        });
+    
+    // Load connections
+    fetch('/api/connections')
+        .then(response => response.json())
+        .then(connections => {
+            // Connections for pathfinding
+            window.connections = connections;
+        });
+}
+
+function updateLocationDropdowns(locations) {
+    const startSelect = document.getElementById('startLocation');
+    const endSelect = document.getElementById('endLocation');
+    
+    if (startSelect && endSelect) {
+        startSelect.innerHTML = '<option value="">Select Start Location</option>';
+        endSelect.innerHTML = '<option value="">Select Destination</option>';
+        
+        locations.forEach(loc => {
+            const option1 = document.createElement('option');
+            option1.value = loc.id;
+            option1.textContent = loc.name;
+            startSelect.appendChild(option1);
+            
+            const option2 = document.createElement('option');
+            option2.value = loc.id;
+            option2.textContent = loc.name;
+            endSelect.appendChild(option2);
+        });
+    }
+}
+
+// Load data on page load
+document.addEventListener('DOMContentLoaded', function() {
+    loadTourData();
+    
+    // Refresh data every 30 seconds to get latest updates
+    setInterval(loadTourData, 30000);
+});
+</script>
+
 </body>
 </html>
